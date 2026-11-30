@@ -144,23 +144,13 @@
       return;
     }
     window.fod.complete(function (data) {
+      // Through the browser HumanConfidence is always a sealed result,
+      // Passive or Active alike, so the page always sends it to the
+      // server, which reads the source once it is redeemed.
       var derived = (data && data.derived) || {};
-      var source = derived.humanconfidencesource;
-      var value = derived.humanconfidence;
-      if (source !== "Active") {
-        show("active-source", (source || "not returned") + " after "
-          + seconds(), NONE);
-        show("active-value", value || "not returned", levelClass(value));
-        show("redeem-detail", "no sealed result to send", NONE);
-        show("redeem-level", "", NONE);
-        document.getElementById("note").textContent = "The browser tests "
-          + "didn't run, so the result stays passive. The cloud may not "
-          + "have this page's tests yet, or the Resource Key may not "
-          + "include HumanConfidenceSource.";
-        return;
-      }
-      show("active-source", "Active after " + seconds(), PASS);
-      show("active-value", "sealed value, " + String(value).length
+      var value = derived.humanconfidence || "";
+      show("active-source", "complete after " + seconds(), NONE);
+      show("active-value", "sealed result, " + String(value).length
         + " characters, unreadable here", NONE);
       readOnServer(value).then(function (answer) {
         showRead("redeem-detail", "redeem-level", answer);

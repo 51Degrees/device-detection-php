@@ -58,6 +58,18 @@ class HumanConfidenceWebStandInTests extends TestCase
     // The License Key the stand-in redeems with.
     private const LICENSE = 'standin-license';
 
+    // The stand-in's null reason for a sealed result it does not redeem.
+    private const UNREADABLE =
+        'No value: the sealed result was unreadable. Send it exactly as the page received it, with its transaction.';
+
+    // The specification's message: No License Key.
+    private const NO_LICENSE_KEY =
+        'No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.';
+
+    // The specification's message: No transaction kept for the page.
+    private const NO_TRANSACTION =
+        'No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.';
+
     // A License Key the stand-in refuses, naming it in its error.
     private const REFUSED_LICENSE = 'refused-license-WXYZ';
 
@@ -193,10 +205,32 @@ class HumanConfidenceWebStandInTests extends TestCase
     }
 
     /**
+     * The page sends the sealed result to its server every time the client
+     * script completes, Passive or Active alike, and never reads
+     * HumanConfidenceSource to decide.
+     */
+    public function testThePageAlwaysSendsTheSealedResultAndNeverReadsTheSource()
+    {
+        $this->startExample('source-key', self::LICENSE);
+
+        $body = $this->request('GET', '/');
+        $script = substr($body, (int) strpos($body, '<script>'));
+
+        $this->assertStringContainsString('window.fod.complete(', $script);
+        $this->assertStringNotContainsStringIgnoringCase('humanconfidencesource', $script);
+        $this->assertStringNotContainsString('"Active"', $script);
+        $this->assertStringNotContainsString('"Passive"', $script);
+        $complete = substr($script, (int) strpos($script, 'window.fod.complete('));
+        $this->assertStringNotContainsString('return;', $complete);
+        $this->assertStringContainsString('readOnServer(value)', $complete);
+    }
+
+    /**
      * A sealed result the page sends with its page id is redeemed by the
      * Pipeline with the page's transaction, so the example reads the
-     * Value with the source Active. Sent again, it reads Medium and the
-     * Pipeline doesn't send it, as the page's transaction was taken.
+     * Value with the source Active the sealed result carries. Sent again,
+     * it reads Medium with no source and the Pipeline doesn't send it, as
+     * the page's transaction was taken.
      */
     public function testTheSealedResultIsRedeemedByThePipelineOnce()
     {
@@ -216,9 +250,36 @@ class HumanConfidenceWebStandInTests extends TestCase
 
         self::clearCloudLog();
         $again = $this->sendSealedResult($sealed, $page['page']);
-        $this->assertSame('Active', $again['source'] ?? null);
-        $this->assertSame('Medium', $again['humanConfidence'] ?? null);
+        $this->assertSame(
+            [
+                'source' => null,
+                'sourceReason' => self::NO_TRANSACTION,
+                'humanConfidence' => 'Medium',
+                'humanConfidenceReason' => null
+            ],
+            $again
+        );
         $this->assertSame(0, self::callsHoldingTheSealedResult());
+    }
+
+    /**
+     * A sealed result that carries Passive redeems as Passive, with the
+     * Value, as the cloud service gives them.
+     */
+    public function testASealedResultThatCarriesPassiveIsRedeemedAsPassive()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        $page = $this->page();
+
+        $this->assertSame(
+            [
+                'source' => 'Passive',
+                'sourceReason' => null,
+                'humanConfidence' => 'High',
+                'humanConfidenceReason' => null
+            ],
+            $this->sendSealedResult('sealed-passive-' . $page['transaction'], $page['page'])
+        );
     }
 
     /**
@@ -241,7 +302,7 @@ class HumanConfidenceWebStandInTests extends TestCase
 
     /**
      * Without a License Key the Pipeline can't redeem, so the example
-     * reads Medium with the source Active.
+     * reads Medium with no source and the message that says why.
      */
     public function testWithoutALicenseKeyTheSealedResultReadsMedium()
     {
@@ -250,13 +311,15 @@ class HumanConfidenceWebStandInTests extends TestCase
 
         $answer = $this->sendSealedResult('sealed-' . $page['transaction'], $page['page']);
 
-        $this->assertSame('Active', $answer['source'] ?? null);
+        $this->assertNull($answer['source'] ?? null);
+        $this->assertSame(self::NO_LICENSE_KEY, $answer['sourceReason'] ?? null);
         $this->assertSame('Medium', $answer['humanConfidence'] ?? null);
     }
 
     /**
      * A sealed result sent with the page id of another page reads Medium,
-     * as the Pipeline sends that page's transaction.
+     * as the Pipeline sends that page's transaction, and the source has
+     * no value, with the cloud service's null reason unchanged.
      */
     public function testASealedResultWithAnotherPagesIdReadsMedium()
     {
@@ -266,15 +329,17 @@ class HumanConfidenceWebStandInTests extends TestCase
 
         $answer = $this->sendSealedResult('sealed-' . $page['transaction'], $other['page']);
 
-        $this->assertSame('Active', $answer['source'] ?? null);
+        $this->assertNull($answer['source'] ?? null);
+        $this->assertSame(self::UNREADABLE, $answer['sourceReason'] ?? null);
         $this->assertSame('Medium', $answer['humanConfidence'] ?? null);
     }
 
     /**
      * Where the example's package keeps no transaction for the page, as
      * for no page id, an unknown one, or one already taken, the Pipeline
-     * doesn't send the sealed result, and the example reads Medium with
-     * the source Active. Sent, each of these would redeem as High.
+     * doesn't send the sealed result, and the example reads Medium with no
+     * source and the message that says why. Sent, each of these would
+     * redeem as High.
      */
     public function testWithoutAKeptTransactionForThePageTheSealedResultIsNotSent()
     {
@@ -291,7 +356,8 @@ class HumanConfidenceWebStandInTests extends TestCase
         foreach ($cases as $name => [$sealed, $pageId]) {
             self::clearCloudLog();
             $answer = $this->sendSealedResult($sealed, $pageId);
-            $this->assertSame('Active', $answer['source'] ?? null, $name);
+            $this->assertNull($answer['source'] ?? null, $name);
+            $this->assertSame(self::NO_TRANSACTION, $answer['sourceReason'] ?? null, $name);
             $this->assertSame('Medium', $answer['humanConfidence'] ?? null, $name);
             $this->assertSame(0, self::callsHoldingTheSealedResult(), $name);
         }

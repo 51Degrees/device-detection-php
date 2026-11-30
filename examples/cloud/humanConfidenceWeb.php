@@ -39,15 +39,19 @@
  *    the package gave this page, which carries the page's transaction,
  *    and holds the page id the package gave it. The script runs the
  *    browser tests and sends the answers to the cloud. When it completes,
- *    HumanConfidenceSource is Active and HumanConfidence holds a sealed
- *    result the browser can't read or change.
+ *    HumanConfidence holds a sealed result the browser can't read or
+ *    change, whether it is Passive or Active, because a browser can't be
+ *    trusted.
  * 3. Read on the server. The page sends the sealed result to this server
  *    as the parameter humanconfidence, with its page id as
- *    humanconfidencepage. The Pipeline redeems the sealed result, and this
- *    server reads the same two Properties as in step 1. The source is
- *    Active, and HumanConfidence is the redeemed level, or Medium where the
- *    sealed result couldn't be redeemed, such as when it was already
- *    redeemed, or more than ten seconds have passed. The example never
+ *    humanconfidencepage, every time, without reading HumanConfidenceSource
+ *    first. The Pipeline redeems the sealed result, and this server reads
+ *    the same two Properties as in step 1. HumanConfidence is the redeemed
+ *    level and HumanConfidenceSource the Passive or Active the sealed
+ *    result carries. Where the sealed result couldn't be redeemed, such as
+ *    when it was already redeemed, or more than ten seconds have passed,
+ *    HumanConfidence is Medium and HumanConfidenceSource has no value, with
+ *    a message that says why. The example never
  *    redeems a sealed result itself. This server is the only party holding
  *    the License Key, which the browser never sees.
  *

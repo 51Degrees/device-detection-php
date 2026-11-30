@@ -173,9 +173,10 @@ class HumanConfidenceWeb
 
         if ($this->licenseKey === '') {
             error_log(
-                'No ' . self::LICENSE_KEY_VARIABLE . ' set. The page still shows Passive and ' .
-                "Active, but the Pipeline can't redeem the sealed result without " .
-                'one, so HumanConfidence read on the server will be Medium.'
+                'No ' . self::LICENSE_KEY_VARIABLE . ' set. The page still sends the ' .
+                "sealed result, but the Pipeline can't redeem it without one, so " .
+                'HumanConfidence read on the server will be Medium, and ' .
+                'HumanConfidenceSource will have no value.'
             );
         }
 

@@ -27,11 +27,13 @@
 // the cloud service gives such keys.
 //
 // A call that holds humanconfidence redeems it the way the cloud service
-// answers in its derived member: HumanConfidenceSource is Active, and
-// HumanConfidence is High where the call holds the License Key below and a
-// sealed result made for its transaction, being "sealed-" followed by the
-// transaction, or by nothing where the call holds none, and Medium for
-// anything else.
+// answers in its derived member. Where the call holds the License Key below
+// and a sealed result made for its transaction, HumanConfidence is High and
+// HumanConfidenceSource is the source the sealed result carries: Active for
+// "sealed-" followed by the transaction, or by nothing where the call holds
+// none, and Passive for "sealed-passive-" followed by the transaction.
+// For anything else HumanConfidence is Medium and HumanConfidenceSource is
+// null, with a null reason that names the status.
 //
 // Each request's path and the names of its form fields are added to a
 // file named after the stand-in's port in the temporary folder, so a test
@@ -109,12 +111,25 @@ if (preg_match('~^/api/v4/([^/]+)\.json$~', $path, $match) === 1 && isset($answe
     if (is_string($sealed) && $sealed !== '') {
         // A sealed result made with a transaction redeems only with it, and
         // one made with none only with none.
-        $redeemed = ($_POST['license'] ?? null) === STAND_IN_LICENSE &&
-            $sealed === 'sealed-' . (string) ($_POST['transaction'] ?? '');
-        echo json_encode(['derived' => [
-            'humanconfidence' => $redeemed ? 'High' : 'Medium',
-            'humanconfidencesource' => 'Active'
-        ]]);
+        $transaction = (string) ($_POST['transaction'] ?? '');
+        $source = null;
+        if (($_POST['license'] ?? null) === STAND_IN_LICENSE) {
+            if ($sealed === 'sealed-' . $transaction) {
+                $source = 'Active';
+            } elseif ($sealed === 'sealed-passive-' . $transaction) {
+                $source = 'Passive';
+            }
+        }
+        echo json_encode(['derived' => $source === null
+            ? [
+                'humanconfidence' => 'Medium',
+                'humanconfidencesource' => null,
+                'humanconfidencesourcenullreason' => 'No value: the sealed result was unreadable. Send it exactly as the page received it, with its transaction.'
+            ]
+            : [
+                'humanconfidence' => 'High',
+                'humanconfidencesource' => $source
+            ]]);
 
         return;
     }
