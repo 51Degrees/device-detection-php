@@ -141,8 +141,8 @@
                         {
                             $output("<tr class='c-eg-table__row c-eg-table__row--present'>");
                         }
-                        $output("<td class='c-eg-table__cell c-eg-table__cell--key'>".$key."</td>");
-                        $output("<td class='c-eg-table__cell'>".$value."</td>");
+                        $output("<td class='c-eg-table__cell c-eg-table__cell--key'>".htmlspecialchars((string) $key)."</td>");
+                        $output("<td class='c-eg-table__cell'>".htmlspecialchars(is_scalar($value) ? (string) $value : (string) json_encode($value))."</td>");
                         $output("</tr>");
                     }
                 ?>
