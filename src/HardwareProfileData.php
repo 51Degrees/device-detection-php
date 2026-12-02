@@ -32,7 +32,8 @@ use fiftyone\pipeline\engines\AspectDataDictionary;
  * cloud Device Detection engine gives, so a profile is read with get() or
  * as a property, as device results are. It also reads as an array of
  * Property values, by name, in a foreach, with count() and with
- * json_encode(). It cannot be changed.
+ * json_encode(). Setting or removing a value by name changes this profile
+ * only, and logs a warning.
  *
  * @implements \ArrayAccess<string, mixed>
  * @implements \IteratorAggregate<string, mixed>
@@ -43,7 +44,52 @@ class HardwareProfileData extends AspectDataDictionary implements
     \IteratorAggregate,
     \JsonSerializable
 {
-    public const READ_ONLY_MESSAGE = 'A hardware profile cannot be changed.';
+    public const CHANGED_MESSAGE = 'A hardware profile was changed. The change is kept on that profile only. Copy its values into an array of your own to change them, for example with iterator_to_array().';
+
+    /**
+     * Values set on the profile by name, which take the place of its own.
+     *
+     * @var array<int|string, mixed>
+     */
+    private array $set = [];
+
+    /**
+     * Names removed from the profile, as keys.
+     *
+     * @var array<int|string, true>
+     */
+    private array $removed = [];
+
+    /**
+     * The profile's values, with those set and removed by name.
+     *
+     * @return array<string, mixed>
+     */
+    public function asDictionary(): array
+    {
+        return array_diff_key(
+            array_replace(parent::asDictionary(), $this->set),
+            $this->removed
+        );
+    }
+
+    /**
+     * A value set by name, or else the profile's own value, or null for a
+     * name removed.
+     *
+     * @return mixed
+     */
+    public function getInternal(string $key)
+    {
+        if (array_key_exists($key, $this->set)) {
+            return $this->set[$key];
+        }
+        if (array_key_exists($key, $this->removed)) {
+            return null;
+        }
+
+        return parent::getInternal($key);
+    }
 
     /**
      * @param mixed $offset
@@ -66,22 +112,43 @@ class HardwareProfileData extends AspectDataDictionary implements
     }
 
     /**
-     * @param mixed $offset
+     * Sets a value on this profile, and logs a warning.
+     *
+     * @param mixed $offset the name, or null to add the value at the end
      * @param mixed $value
-     * @throws \LogicException
      */
     public function offsetSet($offset, $value): void
     {
-        throw new \LogicException(self::READ_ONLY_MESSAGE);
+        $this->warnChanged();
+        if ($offset === null) {
+            $this->set[] = $value;
+            return;
+        }
+        unset($this->removed[$offset]);
+        $this->set[$offset] = $value;
     }
 
     /**
+     * Removes a value from this profile, and logs a warning.
+     *
      * @param mixed $offset
-     * @throws \LogicException
      */
     public function offsetUnset($offset): void
     {
-        throw new \LogicException(self::READ_ONLY_MESSAGE);
+        $this->warnChanged();
+        unset($this->set[$offset]);
+        $this->removed[$offset] = true;
+    }
+
+    /**
+     * Logs that a profile was changed, once in the life of each Pipeline
+     * the engine is in.
+     */
+    private function warnChanged(): void
+    {
+        foreach ($this->flowElement->pipelines as $pipeline) {
+            $pipeline->logOnce('warning', self::class, self::CHANGED_MESSAGE);
+        }
     }
 
     public function count(): int

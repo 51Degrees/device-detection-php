@@ -32,15 +32,15 @@ use fiftyone\pipeline\devicedetection\tests\classes\FakeCloudRequestEngine;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The ElementData of DeviceDetectionCloud and HardwareProfileCloud is read
- * only once each has finished.
+ * A write to the ElementData of DeviceDetectionCloud and
+ * HardwareProfileCloud once each has finished is kept, with a warning.
  */
 class ReadOnlyTests extends TestCase
 {
     private const RESPONSE = '{"device": {"ismobile": true}, ' .
         '"hardware": {"profiles": [{"hardwarevendor": "Apple"}]}}';
 
-    public function testTheCloudEnginesElementDataIsReadOnlyOnceProcessed(): void
+    public function testTheCloudEnginesElementDataKeepsAWriteOnceProcessed(): void
     {
         $flowData = (new PipelineBuilder([
             'addJavaScriptBuilder' => false,
@@ -53,12 +53,8 @@ class ReadOnlyTests extends TestCase
         $flowData->process();
 
         foreach (['device', 'hardware'] as $key) {
-            try {
-                $flowData->get($key)->probe = 1;
-                $this->fail("A write to the $key data did not throw.");
-            } catch (\Exception $e) {
-                $this->assertStringContainsString('has finished processing', $e->getMessage(), $key);
-            }
+            $flowData->get($key)->probe = 1;
+            $this->assertSame(1, $flowData->get($key)->probe, $key);
         }
     }
 }
