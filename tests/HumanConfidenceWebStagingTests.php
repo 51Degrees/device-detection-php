@@ -29,8 +29,9 @@ use fiftyone\pipeline\devicedetection\tests\classes\ResourceKeys;
 
 /**
  * The Human Confidence tests of what the staging cloud service serves and
- * the production one does not, being a passive level, HumanConfidenceSource
- * and the Human Confidence redeem. They call the service
+ * the production one does not, being a sealed result for every call that is
+ * not a licensed server call, HumanConfidenceSource and the Human Confidence
+ * redeem with its status. They call the service
  * CLOUD_STAGING_ENDPOINT names, with the resource key in
  * RESOURCE_KEY_BESPOKE_STAGING, and skip, naming the variable, when either
  * is not set. A test that needs a property the key does not include fails,
@@ -70,29 +71,29 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
     }
 
     /**
-     * The cloud service's answer to a passive request that names both
-     * properties carries the source Passive, because no browser tests have
-     * run, and a plain level. This checks the cloud service, with no
-     * example, so a failure here is the cloud service's or the key's.
+     * A passive request with the resource key alone is not a licensed
+     * server call, so the cloud service seals HumanConfidence. The source
+     * beside it is Passive, because no browser tests have run. This checks the cloud service, with no example, so a failure
+     * here is the cloud service's or the key's.
      */
-    public function testPassiveAnswerCarriesTheSourcePassive()
+    public function testPassiveCallWithTheResourceKeyGetsASealedResult()
     {
         self::assertIncludesTheProperty(self::$properties);
 
         $derived = self::passiveAnswer(self::$key);
 
-        $this->assertSame('Passive', $derived[self::SOURCE_PROPERTY] ?? null, (string) json_encode($derived));
-        $this->assertContains($derived[self::PROPERTY] ?? null, self::LEVELS, (string) json_encode($derived));
+        $message = (string) json_encode($derived);
+        $this->assertTrue(self::isSealed($derived[self::PROPERTY] ?? null), $message);
+        $this->assertSame('Passive', $derived[self::SOURCE_PROPERTY] ?? null, $message);
     }
 
     /**
      * The first step through the example. The example asks the cloud
-     * service with the headers of the request it was sent, and answers with
-     * the source Passive, as no browser tests have run, and a plain level.
-     * Its request names both properties, as Java's does, so it gets the
-     * source whether or not the key's own list of properties holds it.
+     * service with the resource key and the headers of the request it was
+     * sent, so it gets a sealed result and passes it on, with the source
+     * Passive.
      */
-    public function testExamplePassiveGivesTheSourcePassiveAndAPlainLevel()
+    public function testExamplePassiveGivesASealedResult()
     {
         self::assertIncludesTheProperty(self::$properties);
 
@@ -103,8 +104,8 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
         $json = json_decode($answer['body'], true);
         $this->assertIsArray($json, self::printed($answer));
         $this->assertArrayNotHasKey('error', $json, self::printed($answer));
+        $this->assertTrue(self::isSealed($json['humanConfidence'] ?? null), self::printed($answer));
         $this->assertSame('Passive', $json['source'] ?? null, self::printed($answer));
-        $this->assertContains($json['humanConfidence'] ?? null, self::LEVELS, self::printed($answer));
     }
 
     /**
@@ -129,8 +130,9 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
     }
 
     /**
-     * The cloud service's redeem, asked with the resource key, answers a
-     * value it did not seal as unreadable, with no level.
+     * The cloud service's redeem answers a value it did not seal with the
+     * status unreadable and HumanConfidence Medium, which it gives whenever
+     * the status is not success, and no source.
      */
     public function testRedeemOfAValueThatWasNotSealedIsUnreadable()
     {
@@ -138,7 +140,7 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
 
         $answer = self::postToCloud('hc/redeem', [
             'resource' => self::$key,
-            'value' => self::NOT_SEALED
+            'sealedResult' => self::NOT_SEALED
         ]);
 
         $message = str_replace(
@@ -149,8 +151,23 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
         $this->assertSame(200, $answer['status'], $message);
         $json = json_decode($answer['body'], true);
         $this->assertIsArray($json, $message);
-        $this->assertSame('unreadable', $json['result'] ?? null, $message);
-        $this->assertArrayNotHasKey('humanConfidence', $json, $message);
+        $this->assertSame('unreadable', $json['status'] ?? null, $message);
+        $this->assertSame('Medium', $json['humanConfidence'] ?? null, $message);
+        $this->assertArrayNotHasKey('humanConfidenceSource', $json, $message);
+    }
+
+    /**
+     * Whether the value is a sealed result, being text that is not blank and
+     * is not one of the levels, or Unknown, in any letter case. Unknown is
+     * never a HumanConfidence answer, so it never passes as sealed.
+     *
+     * @param mixed $value
+     */
+    private static function isSealed($value): bool
+    {
+        return is_string($value) &&
+            trim($value) !== '' &&
+            !in_array(strtolower($value), array_map('strtolower', array_merge(self::LEVELS, ['Unknown'])), true);
     }
 
     /**
@@ -166,7 +183,7 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
         $answer = self::request('/redeem', [
             'method' => 'POST',
             'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
-            'content' => http_build_query(['value' => self::NOT_SEALED])
+            'content' => http_build_query(['humanconfidence' => self::NOT_SEALED])
         ]);
 
         $this->assertNoFault($answer);

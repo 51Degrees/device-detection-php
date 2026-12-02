@@ -158,14 +158,19 @@ class HumanConfidenceWeb
 
         if ($this->licenseKey === '') {
             error_log(
-                'No ' . self::LICENSE_KEY_VARIABLE . ' set. The page still shows Passive and ' .
-                "Active, but an account that holds License Keys can't redeem " .
-                'without one, so the redeemed level will be unreadable.'
+                'No ' . self::LICENSE_KEY_VARIABLE . ' set. The page still shows the sealed ' .
+                'results, but the cloud refuses a redeem without a License Key, so the page ' .
+                'shows no level.'
             );
         }
 
         // Read per request, so an edit to the page shows on the next load.
         $output(strtr((string) file_get_contents(__DIR__ . '/../static/humanConfidence.html'), [
+            '__CONTACT__' => ExampleUtils::getTaggedLink(
+                'contact-us',
+                __FILE__,
+                'human-confidence-license-key'
+            ),
             '__RESOURCE__' => $this->resourceKey,
             '__API__' => $this->api,
             '__FIND_OUT_MORE__' => ExampleUtils::getFindOutMoreHtml(__FILE__)
@@ -226,7 +231,11 @@ class HumanConfidenceWeb
     /**
      * Passive: this server asks the cloud for the visitor, with the
      * visitor's headers and IP address, naming the two properties it reads,
-     * and reads the source and the plain level from the answer.
+     * and passes on the source and HumanConfidence from the answer. The
+     * call carries the Resource Key alone, so it is not a server's call
+     * with a License Key, and HumanConfidence is a sealed result. The page
+     * shows it and does not redeem it, as step 3 redeems the result of the
+     * browser tests.
      *
      * @return array<string, null|string>
      */
@@ -312,14 +321,20 @@ class HumanConfidenceWeb
     }
 
     /**
-     * Redeem: the page sends the sealed value, and this server redeems it
-     * with the License Key. The answer goes back to the page as the cloud
-     * gave it.
+     * Redeem: the page sends the sealed value as humanconfidence, and this
+     * server redeems it with the License Key. The cloud answers a status,
+     * being success, expired, replayed, unreadable or unconfirmed, and
+     * HumanConfidence, which is Medium whenever the status is not success.
+     * The answer goes back to the page as the cloud gave it.
      */
     private function redeem(callable $output)
     {
-        $value = $_POST['value'] ?? '';
-        $fields = ['value' => is_string($value) ? $value : ''];
+        $value = $_POST['humanconfidence'] ?? '';
+        $value = is_string($value) ? $value : '';
+        // The redeem reads the sealed result as sealedResult. A cloud
+        // service that does not yet read that name reads value, so both
+        // are sent.
+        $fields = ['sealedResult' => $value, 'value' => $value];
         if ($this->licenseKey !== '') {
             $fields['license'] = $this->licenseKey;
         }
@@ -359,9 +374,12 @@ class HumanConfidenceWeb
      */
     private function request($method, $url, $fields = null)
     {
+        // A redirect is not followed, so the License Key in the body goes
+        // only to the address given.
         $http = [
             'method' => $method,
             'ignore_errors' => true,
+            'follow_location' => 0,
             'timeout' => $this->timeoutSeconds
         ];
         if ($fields !== null) {
@@ -398,7 +416,7 @@ class HumanConfidenceWeb
         $body = (string) stream_get_contents($stream);
         fclose($stream);
 
-        // The last status line is the answer's own, after any redirect.
+        // The last status line is the answer's own.
         $status = 0;
         foreach ((array) $lines as $line) {
             if (preg_match('~^HTTP/\S+\s+(\d{3})~', (string) $line, $code) === 1) {

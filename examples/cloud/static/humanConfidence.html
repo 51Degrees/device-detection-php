@@ -17,7 +17,10 @@
   <p class="c-eg-page__lead">This page shows how likely it is that a
   person is looking at it. The server asks the cloud first. Then your
   browser runs the 51Degrees browser tests, and the server redeems the
-  sealed result. The License Key stays on the server.</p>
+  sealed result. The cloud seals Human Confidence for every call except a
+  server's call with a License Key valid for Human Confidence, so only the
+  server can read the level.
+  The License Key stays on the server.</p>
 
   <table class="c-eg-table">
     <thead class="c-eg-table__head">
@@ -67,6 +70,8 @@
 (function () {
   "use strict";
   var RESOURCE = "__RESOURCE__";
+  // Where to ask about a License Key, tagged for this example.
+  var CONTACT = "__CONTACT__";
   // The cloud API base ending in /api/v4/, as the server read it.
   var API = "__API__";
 
@@ -91,7 +96,22 @@
     return ((Date.now() - started) / 1000).toFixed(1) + " s";
   }
 
-  // Step 1. The server asks the cloud.
+  // A level is shown as it is, and anything else as the sealed result it
+  // is, which only the server can redeem.
+  function showValue(id, value) {
+    if (!value) {
+      show(id, "not returned", NONE);
+    } else if (levelClass(value) !== NONE) {
+      show(id, value, levelClass(value));
+    } else {
+      show(id, "sealed value, " + String(value).length
+        + " characters, unreadable here", NONE);
+    }
+  }
+
+  // Step 1. The server asks the cloud with the Resource Key, which is not
+  // a server's call with a License Key, so the cloud answers with a sealed
+  // result. The page shows it and does not redeem it.
   fetch("passive").then(function (r) { return r.json(); })
     .then(function (answer) {
       if (answer.error) {
@@ -100,28 +120,61 @@
         return;
       }
       show("passive-source", answer.source || "not returned", NONE);
-      show("passive-level", answer.humanConfidence || "not returned",
-        levelClass(answer.humanConfidence));
+      showValue("passive-level", answer.humanConfidence);
     })
     .catch(function (error) { show("passive-level", String(error), FAIL); });
 
-  // Step 3. The server redeems the sealed value with its License Key.
+  // Step 3. The page sends the sealed value to its server as
+  // humanconfidence, and the server redeems it with its License Key.
   function redeem(value) {
     var body = new URLSearchParams();
-    body.set("value", value);
+    body.set("humanconfidence", value || "");
     return fetch("redeem", { method: "POST", body: body })
       .then(function (r) { return r.json(); });
   }
 
+  // The words a redeem answers with, being success, expired, replayed,
+  // unreadable or unconfirmed, as status. A cloud service that does not
+  // yet answer status gives the word as result, and a level only on
+  // success.
+  function redeemStatus(answer) {
+    return answer.status || answer.result
+      || (answer.result === undefined && answer.humanConfidence
+        ? "success" : undefined);
+  }
+
+  // A refusal, such as a redeem without a License Key, says why and links
+  // to a way to get a License Key.
+  function showRefusal(answer) {
+    show("redeem-detail", answer.errors.join(" "), FAIL);
+    show("redeem-level", "no level", NONE);
+    var note = document.getElementById("note");
+    var link = document.createElement("a");
+    link.href = CONTACT;
+    link.textContent = "Contact us";
+    note.textContent = "Redeeming needs a License Key valid for Human "
+      + "Confidence. ";
+    note.appendChild(link);
+    note.appendChild(document.createTextNode(" about getting one."));
+  }
+
+  // HumanConfidence is Medium whenever the status is not success.
   function showRedeemed(answer) {
-    if (answer.humanConfidence) {
-      show("redeem-detail", "redeemed " + answer.secondsSinceVerified
-        + " s after the check", PASS);
+    var status = redeemStatus(answer);
+    if (answer.error) {
+      show("redeem-detail", answer.error, FAIL);
+      show("redeem-level", "no level", NONE);
+    } else if (!status && answer.errors && answer.errors.length) {
+      showRefusal(answer);
+    } else if (status === "success") {
+      show("redeem-detail", (answer.humanConfidenceSource || "redeemed")
+        + ", " + answer.secondsSinceVerified + " s after the check", PASS);
       show("redeem-level", answer.humanConfidence,
         levelClass(answer.humanConfidence));
     } else {
-      show("redeem-detail", answer.result || answer.error || "no answer", FAIL);
-      show("redeem-level", "no level", NONE);
+      show("redeem-detail", status || "no answer", FAIL);
+      show("redeem-level", answer.humanConfidence || "no level",
+        levelClass(answer.humanConfidence));
     }
   }
 
@@ -138,25 +191,27 @@
       show("active-source", "no fod object on the page", FAIL);
       return;
     }
+    // HumanConfidence is sealed whatever its source, so the page sends it
+    // on every time. The source is only shown, and never decides whether
+    // to send.
     window.fod.complete(function (data) {
       var derived = (data && data.derived) || {};
       var source = derived.humanconfidencesource;
       var value = derived.humanconfidence;
+      show("active-source", (source || "not returned") + " after "
+        + seconds(), source === "Active" ? PASS : NONE);
+      showValue("active-value", value);
       if (source !== "Active") {
-        show("active-source", (source || "not returned") + " after "
-          + seconds(), NONE);
-        show("active-value", value || "not returned", levelClass(value));
-        show("redeem-detail", "nothing to redeem", NONE);
-        show("redeem-level", "", NONE);
         document.getElementById("note").textContent = "The browser tests "
-          + "didn't run, so the result stays passive. The cloud may not "
+          + "didn't run, so the result is passive. The cloud may not "
           + "have this page's tests yet, or the Resource Key may not "
           + "include HumanConfidenceSource.";
+      }
+      if (!value) {
+        show("redeem-detail", "nothing to redeem", NONE);
+        show("redeem-level", "", NONE);
         return;
       }
-      show("active-source", "Active after " + seconds(), PASS);
-      show("active-value", "sealed value, " + String(value).length
-        + " characters, unreadable here", NONE);
       redeem(value).then(function (answer) {
         showRedeemed(answer);
         var again = document.getElementById("again");
@@ -164,8 +219,11 @@
         again.onclick = function () {
           redeem(value).then(function (second) {
             document.getElementById("again-result").textContent =
-              " Second redeem: " + (second.result || second.humanConfidence
-                || second.error);
+              " Second redeem: " + (redeemStatus(second) || second.error
+                || (second.errors && second.errors.join(" ")) || "no answer");
+          }).catch(function (error) {
+            document.getElementById("again-result").textContent =
+              " Second redeem: " + String(error);
           });
         };
       }).catch(function (error) {

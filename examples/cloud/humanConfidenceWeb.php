@@ -31,17 +31,18 @@
  * page. It comes in two ways, and this demo shows both.
  *
  * 1. Passive. This server asks the cloud itself, sending the visitor's
- *    request headers and IP address. HumanConfidenceSource is Passive and
- *    HumanConfidence is a plain level. The server asks for it rather than
- *    reading it from the page, because a level a browser sends can be
- *    forged.
+ *    request headers and IP address with the Resource Key. A call that
+ *    does not carry a License Key gets HumanConfidence as a sealed value,
+ *    so the answer is sealed here too, with HumanConfidenceSource Passive.
  * 2. Active. The page loads the 51Degrees client script, which runs the
  *    browser tests and sends the answers to the cloud. When the script
  *    completes, HumanConfidenceSource is Active and HumanConfidence holds
  *    a sealed value the browser can't read or change.
  * 3. Redeem. The page hands the sealed value to this server, which calls
- *    hc/redeem with it and the account's License Key, and gets the true
- *    level back. A sealed value redeems once, within ten seconds. This
+ *    hc/redeem with it and the account's License Key. The cloud answers
+ *    a status, being success, expired, replayed, unreadable or
+ *    unconfirmed, and the level, which is Medium whenever the status is
+ *    not success. A sealed value redeems once, within ten seconds. This
  *    server is the only party holding the License Key, which the browser
  *    never sees.
  *
