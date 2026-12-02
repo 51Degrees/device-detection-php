@@ -49,12 +49,6 @@ class ExampleUtils
     // The environment variable that can name the cloud service to use.
     public const CLOUD_ENDPOINT_VARIABLE = '_51DEGREES_CLOUD_ENDPOINT';
 
-    // The Data Key of the engine that gives the hardware profiles.
-    private const HARDWARE_DATA_KEY = 'hardware';
-
-    // The Cloud Configurator page holding exactly the properties the TAC
-    // and native model examples need.
-    private const HARDWARE_LOOKUP_CONFIGURATION = 'configure/QKyYH5XT';
     /**
      * The environment variable read for the cloud service when
      * CLOUD_ENDPOINT_VARIABLE is not set or is empty.
@@ -62,6 +56,13 @@ class ExampleUtils
      * @deprecated use {@see ExampleUtils::CLOUD_ENDPOINT_VARIABLE}
      */
     public const ENDPOINT_ENV_VAR = 'cloud_endpoint';
+
+    // The Data Key of the engine that gives the hardware profiles.
+    private const HARDWARE_DATA_KEY = 'hardware';
+
+    // The Cloud Configurator page holding exactly the properties the TAC
+    // and native model examples need.
+    private const HARDWARE_LOOKUP_CONFIGURATION = 'configure/QKyYH5XT';
 
     // The repository every example lists under "Find out more".
     private const FIND_OUT_MORE_REPOSITORIES = [
