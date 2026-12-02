@@ -114,12 +114,42 @@ class HardwareProfileDataTests extends TestCase
         );
     }
 
-    public function testAProfileCannotBeChanged(): void
+    /**
+     * Setting or removing a value by name leaves the profile as it is, and
+     * neither throws.
+     */
+    public function testAProfileIsNotChanged(): void
     {
         [, $profile] = $this->process();
 
-        $this->expectException(\LogicException::class);
         $profile['hardwarevendor'] = new AspectPropertyValue(null, 'Other');
+        unset($profile['hardwarename']);
+
+        $this->assertSame('Apple', $profile['hardwarevendor']->value);
+        $this->assertSame(['iPhone 6'], $profile['hardwarename']->value);
+    }
+
+    /**
+     * Code written for the 4.5 releases, which read each profile as an
+     * array of values, still reads it in a foreach, by name and with
+     * count(), and gets that array from iterator_to_array().
+     */
+    public function testA45StyleReadOfAProfileStillWorks(): void
+    {
+        [, $profile] = $this->process();
+
+        $vendor = null;
+        foreach ($profile as $name => $value) {
+            if ($name === 'hardwarevendor' && $value->hasValue) {
+                $vendor = $value->value;
+            }
+        }
+        $values = iterator_to_array($profile);
+
+        $this->assertSame('Apple', $vendor);
+        $this->assertTrue(isset($profile['hardwarename']));
+        $this->assertCount(2, $profile);
+        $this->assertSame(['hardwarevendor', 'hardwarename'], array_keys($values));
     }
 
     /**

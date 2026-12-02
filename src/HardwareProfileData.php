@@ -32,7 +32,8 @@ use fiftyone\pipeline\engines\AspectDataDictionary;
  * cloud Device Detection engine gives, so a profile is read with get() or
  * as a property, as device results are. It also reads as an array of
  * Property values, by name, in a foreach, with count() and with
- * json_encode(). It cannot be changed.
+ * json_encode(). It cannot be changed: setting or removing a value by name
+ * leaves the profile as it is, with a warning.
  *
  * @implements \ArrayAccess<string, mixed>
  * @implements \IteratorAggregate<string, mixed>
@@ -43,7 +44,7 @@ class HardwareProfileData extends AspectDataDictionary implements
     \IteratorAggregate,
     \JsonSerializable
 {
-    public const READ_ONLY_MESSAGE = 'A hardware profile cannot be changed.';
+    public const READ_ONLY_MESSAGE = 'A hardware profile cannot be changed, so the change was not made. Copy its values into an array of your own to change them, for example with iterator_to_array().';
 
     /**
      * @param mixed $offset
@@ -66,22 +67,35 @@ class HardwareProfileData extends AspectDataDictionary implements
     }
 
     /**
+     * Leaves the profile as it is, and logs a warning.
+     *
      * @param mixed $offset
      * @param mixed $value
-     * @throws \LogicException
      */
     public function offsetSet($offset, $value): void
     {
-        throw new \LogicException(self::READ_ONLY_MESSAGE);
+        $this->warnReadOnly();
     }
 
     /**
+     * Leaves the profile as it is, and logs a warning.
+     *
      * @param mixed $offset
-     * @throws \LogicException
      */
     public function offsetUnset($offset): void
     {
-        throw new \LogicException(self::READ_ONLY_MESSAGE);
+        $this->warnReadOnly();
+    }
+
+    /**
+     * Logs that a profile cannot be changed, once in the life of each
+     * Pipeline the engine is in.
+     */
+    private function warnReadOnly(): void
+    {
+        foreach ($this->flowElement->pipelines as $pipeline) {
+            $pipeline->logOnce('warning', self::class, self::READ_ONLY_MESSAGE);
+        }
     }
 
     public function count(): int
