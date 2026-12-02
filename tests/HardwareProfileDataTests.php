@@ -115,18 +115,30 @@ class HardwareProfileDataTests extends TestCase
     }
 
     /**
-     * Setting or removing a value by name leaves the profile as it is, and
+     * Setting or removing a value by name changes that profile, as it
+     * changed the array code written for the 4.5 releases read, and
      * neither throws.
      */
-    public function testAProfileIsNotChanged(): void
+    public function testAValueSetOrRemovedIsKeptOnTheProfile(): void
     {
         [, $profile] = $this->process();
 
         $profile['hardwarevendor'] = new AspectPropertyValue(null, 'Other');
         unset($profile['hardwarename']);
+        $profile['added'] = new AspectPropertyValue(null, 'Mine');
 
-        $this->assertSame('Apple', $profile['hardwarevendor']->value);
-        $this->assertSame(['iPhone 6'], $profile['hardwarename']->value);
+        $this->assertSame('Other', $profile['hardwarevendor']->value);
+        $this->assertSame('Other', $profile->get('hardwarevendor')->value);
+        $this->assertFalse(isset($profile['hardwarename']));
+        $this->assertNull($profile['hardwarename']);
+        $this->assertSame('Mine', $profile['added']->value);
+        $this->assertSame(
+            ['hardwarevendor', 'added'],
+            array_keys(iterator_to_array($profile))
+        );
+
+        $profile['hardwarename'] = new AspectPropertyValue(null, ['Back']);
+        $this->assertSame(['Back'], $profile['hardwarename']->value);
     }
 
     /**
