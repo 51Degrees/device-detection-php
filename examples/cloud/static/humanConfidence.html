@@ -17,7 +17,7 @@
   <p class="c-eg-page__lead">This page shows how likely it is that a
   person is looking at it. The server asks the cloud first. Then your
   browser runs the 51Degrees browser tests and sends the sealed result to
-  the server, whose Pipeline redeems it. The server only reads the two
+  the server, whose Cloud Request Engine redeems it. The server only reads the two
   Properties. The License Key stays on the server.</p>
 
   <table class="c-eg-table">
@@ -120,7 +120,7 @@
     .catch(function (error) { show("passive-level", String(error), FAIL); });
 
   // Step 3. The page sends the sealed result and its page id to the server,
-  // whose Pipeline redeems the sealed result. The server reads the two
+  // whose Cloud Request Engine redeems the sealed result. The server reads the two
   // Properties as in step 1.
   function readOnServer(sealed) {
     var body = new URLSearchParams();

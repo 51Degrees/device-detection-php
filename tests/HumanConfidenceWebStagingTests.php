@@ -68,7 +68,7 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
         return null;
     }
 
-    // None, so the example's Pipeline can't redeem, and reads Medium the
+    // None, so the example's Cloud Request Engine can't redeem, and reads Medium the
     // same way wherever the tests run.
     protected static function licenseKey(): ?string
     {
@@ -174,7 +174,7 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
 
     /**
      * The third step through the example, with no license key and a value
-     * the cloud service did not seal. The Pipeline can't redeem without a
+     * the cloud service did not seal. The Cloud Request Engine can't redeem without a
      * License Key, so the example reads HumanConfidence Medium and
      * HumanConfidenceSource with no value and the message that says why,
      * with no error.

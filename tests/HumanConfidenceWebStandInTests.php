@@ -227,12 +227,12 @@ class HumanConfidenceWebStandInTests extends TestCase
 
     /**
      * A sealed result the page sends with its page id is redeemed by the
-     * Pipeline with the page's transaction, so the example reads the
+     * Cloud Request Engine with the page's transaction, so the example reads the
      * Value with the source Active the sealed result carries. Sent again,
-     * it reads Medium with no source and the Pipeline doesn't send it, as
+     * it reads Medium with no source and the Cloud Request Engine doesn't send it, as
      * the page's transaction was taken.
      */
-    public function testTheSealedResultIsRedeemedByThePipelineOnce()
+    public function testTheSealedResultIsRedeemedByTheCloudRequestEngineOnce()
     {
         $this->startExample('source-key', self::LICENSE);
         $page = $this->page();
@@ -301,7 +301,7 @@ class HumanConfidenceWebStandInTests extends TestCase
     }
 
     /**
-     * Without a License Key the Pipeline can't redeem, so the example
+     * Without a License Key the Cloud Request Engine can't redeem, so the example
      * reads Medium with no source and the message that says why.
      */
     public function testWithoutALicenseKeyTheSealedResultReadsMedium()

@@ -45,7 +45,7 @@
  * 3. Read on the server. The page sends the sealed result to this server
  *    as the parameter humanconfidence, with its page id as
  *    humanconfidencepage, every time, without reading HumanConfidenceSource
- *    first. The Pipeline redeems the sealed result, and this server reads
+ *    first. The Cloud Request Engine redeems the sealed result, and this server reads
  *    the same two Properties as in step 1. HumanConfidence is the redeemed
  *    level and HumanConfidenceSource the Passive or Active the sealed
  *    result carries. Where the sealed result couldn't be redeemed, such as

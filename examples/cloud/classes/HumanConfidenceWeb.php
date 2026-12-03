@@ -174,7 +174,7 @@ class HumanConfidenceWeb
         if ($this->licenseKey === '') {
             error_log(
                 'No ' . self::LICENSE_KEY_VARIABLE . ' set. The page still sends the ' .
-                "sealed result, but the Pipeline can't redeem it without one, so " .
+                "sealed result, but the Cloud Request Engine can't redeem it without one, so " .
                 'HumanConfidence read on the server will be Medium, and ' .
                 'HumanConfidenceSource will have no value.'
             );
@@ -220,7 +220,7 @@ class HumanConfidenceWeb
     /**
      * Processes this request with the Pipeline and reads HumanConfidence
      * and HumanConfidenceSource. Where the request carries a sealed result
-     * from the browser tests, the Pipeline redeems it. The example never
+     * from the browser tests, the Cloud Request Engine redeems it. The example never
      * does.
      *
      * @return array<string, null|string>
