@@ -33,6 +33,14 @@ class ExampleUtils
     // resource key variable starts with '_51DEGREES_RESOURCE_KEY'.
     public const RESOURCE_KEY_ENV_VAR = '_51DEGREES_RESOURCE_KEY';
 
+    /**
+     * The environment variable read for the resource key when
+     * RESOURCE_KEY_ENV_VAR is not set or is empty.
+     *
+     * @deprecated use {@see ExampleUtils::RESOURCE_KEY_ENV_VAR}
+     */
+    public const LEGACY_RESOURCE_KEY_ENV_VAR = 'resource_key';
+
     // The query string parameter the web examples accept a resource key on.
     // This is part of the URL rather than the environment, so it keeps its
     // own name.
@@ -40,6 +48,14 @@ class ExampleUtils
 
     // The environment variable that can name the cloud service to use.
     public const CLOUD_ENDPOINT_VARIABLE = '_51DEGREES_CLOUD_ENDPOINT';
+
+    /**
+     * The environment variable read for the cloud service when
+     * CLOUD_ENDPOINT_VARIABLE is not set or is empty.
+     *
+     * @deprecated use {@see ExampleUtils::CLOUD_ENDPOINT_VARIABLE}
+     */
+    public const ENDPOINT_ENV_VAR = 'cloud_endpoint';
 
     // The Data Key of the engine that gives the hardware profiles.
     private const HARDWARE_DATA_KEY = 'hardware';
@@ -69,7 +85,8 @@ class ExampleUtils
     public static function getResourceKeyFromEnv()
     {
         $key = EnvironmentVariable::read(
-            self::RESOURCE_KEY_ENV_VAR
+            self::RESOURCE_KEY_ENV_VAR,
+            self::LEGACY_RESOURCE_KEY_ENV_VAR
         );
 
         return $key === '' ? null : $key;
@@ -78,7 +95,8 @@ class ExampleUtils
     public static function getCloudEndpoint()
     {
         $endpoint = EnvironmentVariable::read(
-            self::CLOUD_ENDPOINT_VARIABLE
+            self::CLOUD_ENDPOINT_VARIABLE,
+            self::ENDPOINT_ENV_VAR
         );
 
         return $endpoint === '' ? null : $endpoint;

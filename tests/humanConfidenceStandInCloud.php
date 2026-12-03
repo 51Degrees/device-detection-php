@@ -48,7 +48,9 @@ const STAND_IN_REFUSED_LICENSE = 'refused-license-WXYZ';
 // The answer for each resource key.
 $answers = [
     // A key whose products offer HumanConfidenceSource, such as Pro or
-    // Bespoke, asked before any browser tests have run.
+    // Bespoke, asked before any browser tests have run. This is the
+    // production service's answer, a plain level. The staging service
+    // seals it, which HumanConfidenceWebStagingTests checks.
     'source-key' => ['derived' => [
         'humanconfidence' => 'Medium',
         'humanconfidencesource' => 'Passive'

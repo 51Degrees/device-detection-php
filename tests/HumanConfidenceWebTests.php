@@ -42,8 +42,9 @@ use fiftyone\pipeline\devicedetection\tests\classes\ResourceKeys;
  * proved nothing. The page is then checked for the link to contact us.
  *
  * HumanConfidenceWebStagingTests checks what only the staging cloud service
- * serves, being a passive level, HumanConfidenceSource and the redeem,
- * including the example's passive step.
+ * serves, being a sealed result for a call with the resource key alone,
+ * HumanConfidenceSource and the redeem's status, including the example's
+ * passive step.
  */
 class HumanConfidenceWebTests extends HumanConfidenceWebTestCase
 {

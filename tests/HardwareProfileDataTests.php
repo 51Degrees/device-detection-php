@@ -114,12 +114,54 @@ class HardwareProfileDataTests extends TestCase
         );
     }
 
-    public function testAProfileCannotBeChanged(): void
+    /**
+     * Setting or removing a value by name changes that profile, as it
+     * changed the array code written for the 4.5 releases read, and
+     * neither throws.
+     */
+    public function testAValueSetOrRemovedIsKeptOnTheProfile(): void
     {
         [, $profile] = $this->process();
 
-        $this->expectException(\LogicException::class);
         $profile['hardwarevendor'] = new AspectPropertyValue(null, 'Other');
+        unset($profile['hardwarename']);
+        $profile['added'] = new AspectPropertyValue(null, 'Mine');
+
+        $this->assertSame('Other', $profile['hardwarevendor']->value);
+        $this->assertSame('Other', $profile->get('hardwarevendor')->value);
+        $this->assertFalse(isset($profile['hardwarename']));
+        $this->assertNull($profile['hardwarename']);
+        $this->assertSame('Mine', $profile['added']->value);
+        $this->assertSame(
+            ['hardwarevendor', 'added'],
+            array_keys(iterator_to_array($profile))
+        );
+
+        $profile['hardwarename'] = new AspectPropertyValue(null, ['Back']);
+        $this->assertSame(['Back'], $profile['hardwarename']->value);
+    }
+
+    /**
+     * Code written for the 4.5 releases, which read each profile as an
+     * array of values, still reads it in a foreach, by name and with
+     * count(), and gets that array from iterator_to_array().
+     */
+    public function testA45StyleReadOfAProfileStillWorks(): void
+    {
+        [, $profile] = $this->process();
+
+        $vendor = null;
+        foreach ($profile as $name => $value) {
+            if ($name === 'hardwarevendor' && $value->hasValue) {
+                $vendor = $value->value;
+            }
+        }
+        $values = iterator_to_array($profile);
+
+        $this->assertSame('Apple', $vendor);
+        $this->assertTrue(isset($profile['hardwarename']));
+        $this->assertCount(2, $profile);
+        $this->assertSame(['hardwarevendor', 'hardwarename'], array_keys($values));
     }
 
     /**

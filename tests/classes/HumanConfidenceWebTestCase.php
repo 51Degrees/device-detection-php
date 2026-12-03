@@ -68,8 +68,7 @@ abstract class HumanConfidenceWebTestCase extends TestCase
     // of properties holds.
     private const PROPERTIES = 'derived.humanconfidence,derived.humanconfidencesource';
 
-    // The levels a passive result can be. Unknown is not one, as an answer
-    // of Unknown gives no level.
+    // The levels HumanConfidence can be. Unknown is never one.
     protected const LEVELS = ['High', 'Medium', 'Low'];
 
     // Text that shows the example printed a programming fault rather than
