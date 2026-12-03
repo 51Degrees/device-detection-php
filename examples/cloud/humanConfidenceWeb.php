@@ -58,7 +58,7 @@
  * Environment variables:
  *   _51DEGREES_RESOURCE_KEY    the Resource Key, required
  *   _51DEGREES_LICENSE_KEY     a License Key of the same account, which the
- *                              Pipeline needs to redeem
+ *                              Cloud Request Engine needs to redeem
  *   _51DEGREES_CLOUD_ENDPOINT  the API base including the /api/v4/
  *                              segment, defaults to
  *                              https://cloud.51degrees.com/api/v4/

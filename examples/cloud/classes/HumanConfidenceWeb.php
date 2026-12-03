@@ -93,7 +93,7 @@ class HumanConfidenceWeb
      *
      * @param array<string, mixed> $settings resourceKey, the Resource Key,
      * required. licenseKey, a License Key of the same account, which the
-     * Pipeline needs to redeem. cloudEndPoint, the API base including the
+     * Cloud Request Engine needs to redeem. cloudEndPoint, the API base including the
      * /api/v4/ segment. timeoutSeconds, the limit on each request to the
      * cloud.
      * @param callable $output Writes the answer
