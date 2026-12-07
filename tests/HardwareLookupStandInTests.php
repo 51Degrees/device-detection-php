@@ -29,7 +29,6 @@ use fiftyone\pipeline\devicedetection\examples\cloud\classes\ExampleUtils;
 use fiftyone\pipeline\devicedetection\examples\cloud\classes\NativeModelLookupConsole;
 use fiftyone\pipeline\devicedetection\examples\cloud\classes\TacLookupConsole;
 use fiftyone\pipeline\devicedetection\tests\classes\ExampleRun;
-use fiftyone\pipeline\tests\ChildPhp;
 use fiftyone\pipeline\tests\PhpMessage;
 use PHPUnit\Framework\TestCase;
 
@@ -403,14 +402,15 @@ class HardwareLookupStandInTests extends TestCase
         );
         $this->assertStringNotContainsString(self::NOT_INCLUDED, $run->output, $run->printed());
         $this->assertRequests(2);
-        // The example ends with the error uncaught, which PHP logs as a
-        // fatal error, and that is what this test expects.
-        $this->assertSame(
-            1,
-            ChildPhp::take('~PHP Fatal error:  Uncaught .*CloudRequestException: .*' .
-                preg_quote(self::FAILURE, '~') . '~'),
+        // The example ends by saying it stopped, with the error but not
+        // the resource key, which the address in the error holds.
+        $this->assertStringContainsString(
+            'The example stopped. ' . CloudRequestException::class . ': ',
+            $run->errors,
             $run->printed()
         );
+        $this->assertStringNotContainsString(self::FAILS_ALWAYS_KEY, $run->output . $run->errors, $run->printed());
+        $run->assertEndsWithFindOutMore();
     }
 
     /**

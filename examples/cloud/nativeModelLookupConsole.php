@@ -80,6 +80,11 @@ if (basename(__FILE__) == basename($_SERVER["SCRIPT_FILENAME"]))
             ExampleUtils::endWithoutResourceKey($message, __FILE__);
         }
 
+        // A key is never printed, so an error that ends the example, which can
+        // hold the address of a request to the cloud service, says what went wrong
+        // without it.
+        ExampleUtils::hideKeyInErrors($resourceKey, __FILE__);
+
         (new NativeModelLookupConsole())->run($resourceKey, $logger, [ExampleUtils::class, 'output']);
 
         ExampleUtils::printFindOutMore(__FILE__);

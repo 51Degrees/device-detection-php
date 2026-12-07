@@ -25,6 +25,7 @@ namespace fiftyone\pipeline\devicedetection\examples\cloud\classes;
 
 use fiftyone\pipeline\cloudrequestengine\Constants as CloudRequestConstants;
 use fiftyone\pipeline\core\AspectPropertyValue;
+use fiftyone\pipeline\core\Pipeline;
 
 class ExampleUtils
 {
@@ -57,12 +58,30 @@ class ExampleUtils
      */
     public const ENDPOINT_ENV_VAR = 'cloud_endpoint';
 
+    // What an example shows in place of a property that only a paid
+    // resource key returns, when the key in use does not return it.
+    public const NEEDS_PAID_KEY = 'needs a paid Resource Key';
+
+    // The properties a free Cloud V5 Basic resource key returns, in lower
+    // case. A missing one of these does not need a paid resource key, so the
+    // examples do not flag it. Every other property the examples show needs a
+    // paid resource key.
+    public const FREE_PROPERTIES = ['ismobile', 'devicetype'];
+
+    // Shown in place of the resource key in anything an example prints or
+    // logs. A key is never printed, only whether one is set.
+    public const KEY_HIDDEN = '(the resource key that is set)';
+
     // The Data Key of the engine that gives the hardware profiles.
     private const HARDWARE_DATA_KEY = 'hardware';
 
     // The Cloud Configurator page holding exactly the properties the TAC
     // and native model examples need.
     private const HARDWARE_LOOKUP_CONFIGURATION = 'configure/QKyYH5XT';
+
+    // The utm_term of the links given when the resource key does not
+    // return properties that need a paid one.
+    private const PAID_PROPERTIES_TERM = 'paid-properties';
 
     // The repository every example lists under "Find out more".
     private const FIND_OUT_MORE_REPOSITORIES = [
@@ -141,6 +160,74 @@ class ExampleUtils
                 $element['BuildParameters']['resourceKey'] = $key;
             }
         }
+    }
+
+    /**
+     * A line break, being a new line from the command line and an HTML line
+     * break from a web server, so that an example reads well run either
+     * way and a link at the end of a line is followed by nothing.
+     *
+     * @return string
+     */
+    public static function lineBreak()
+    {
+        return php_sapi_name() === 'cli' ? "\n" : "<br/>\n";
+    }
+
+    /**
+     * Text shown in bold from a web server, and as it is from the command
+     * line, where HTML would be printed as it stands.
+     *
+     * @param string $text
+     * @return string
+     */
+    public static function bold($text)
+    {
+        return php_sapi_name() === 'cli'
+            ? $text
+            : '<b>' . htmlspecialchars($text) . '</b>';
+    }
+
+    /**
+     * The text with the resource key replaced by KEY_HIDDEN. The cloud
+     * service's errors carry the address of the request, which holds the
+     * key.
+     *
+     * @param string $text
+     * @param null|string $key The resource key in use
+     * @return string
+     */
+    public static function withoutKey($text, $key)
+    {
+        return empty($key) ? $text : str_replace($key, self::KEY_HIDDEN, $text);
+    }
+
+    /**
+     * Makes an error that ends the example, such as the cloud service
+     * being out of reach, say what went wrong without the resource key.
+     * From the command line the message goes to standard error, followed
+     * by the "Find out more" section, and the example ends with status 1.
+     * From a web server the message goes to the server's log, and the page
+     * says only that the example stopped.
+     *
+     * @param null|string $key The resource key in use
+     * @param string $exampleFile The example's file, __FILE__
+     */
+    public static function hideKeyInErrors($key, $exampleFile)
+    {
+        set_exception_handler(function ($error) use ($key, $exampleFile) {
+            $message = 'The example stopped. ' . get_class($error) . ': ' .
+                self::withoutKey($error->getMessage(), $key);
+            if (php_sapi_name() === 'cli') {
+                fwrite(STDERR, $message . "\n");
+                self::printFindOutMore($exampleFile);
+                exit(1);
+            }
+            error_log($message);
+            http_response_code(500);
+            echo "<p>The example stopped. The server's log says why.</p>\n";
+            self::printFindOutMore($exampleFile);
+        });
     }
 
     public static function output($message)
@@ -357,6 +444,88 @@ class ExampleUtils
                 'no-hardware-lookup'
             ) .
             '.';
+    }
+
+    /**
+     * The properties among those named that need a paid resource key and
+     * that the key in use does not return. The device engine's properties
+     * are the ones the cloud service lists for the key. The FREE_PROPERTIES
+     * are held back, so a missing free property is not treated as needing a
+     * paid key.
+     *
+     * @param Pipeline $pipeline
+     * @param string[] $names The property names, in any case
+     * @return string[] The names the key does not return, as given
+     */
+    public static function getMissingProperties($pipeline, $names)
+    {
+        $properties = array_change_key_case(
+            $pipeline->getElement('device')->getProperties()
+        );
+
+        return array_values(array_filter($names, function ($name) use ($properties) {
+            return !in_array(strtolower($name), self::FREE_PROPERTIES, true)
+                && !array_key_exists(strtolower($name), $properties);
+        }));
+    }
+
+    /**
+     * Format a property that only a paid resource key returns for display,
+     * or say that it needs one when the key in use does not return it. The
+     * value is only read when the key returns the property.
+     *
+     * @param Pipeline $pipeline
+     * @param mixed $device The device results
+     * @param string $name The property name
+     * @return string
+     */
+    public static function getPaidValue($pipeline, $device, $name)
+    {
+        if (self::getMissingProperties($pipeline, [$name]) !== []) {
+            return self::NEEDS_PAID_KEY;
+        }
+
+        return self::getHumanReadable($device, $name);
+    }
+
+    /**
+     * The message an example prints once when the resource key does not
+     * return properties that need a paid one. A resource key's properties
+     * are chosen when it is created and cannot be changed, so the message
+     * says to create a new one that includes them, and gives the link to
+     * contact us about a paid resource key, which needs a paid licence key.
+     *
+     * @param string[] $missing The properties the key does not return
+     * @param string $exampleFile The example's file, __FILE__
+     * @return string
+     */
+    public static function getPaidPropertiesMessage($missing, $exampleFile)
+    {
+        $last = array_pop($missing);
+        if ($missing === []) {
+            $names = "{$last} needs";
+            $them = 'it';
+        } else {
+            $names = implode(', ', $missing) .
+                (count($missing) > 1 ? ',' : '') . " and {$last} need";
+            $them = 'them';
+        }
+
+        return "{$names} a paid Resource Key. A Resource Key's properties " .
+            'are chosen when it is created and cannot be changed, so create ' .
+            "a new Resource Key that includes {$them} at " .
+            self::getTaggedLink(
+                'configure',
+                $exampleFile,
+                self::PAID_PROPERTIES_TERM
+            ) .
+            '. A paid Resource Key needs a paid License Key. If you do not ' .
+            'have one, contact us at ' .
+            self::getTaggedLink(
+                'contact-us',
+                $exampleFile,
+                self::PAID_PROPERTIES_TERM
+            );
     }
 
     /**

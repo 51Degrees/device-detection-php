@@ -81,6 +81,11 @@ if (strtolower(basename(__FILE__)) == strtolower(basename($_SERVER["SCRIPT_FILEN
             ExampleUtils::endWithoutResourceKey($message, __FILE__);
         }
         
+        // A key is never printed, so an error that ends the example, which can
+        // hold the address of a request to the cloud service, says what went wrong
+        // without it.
+        ExampleUtils::hideKeyInErrors($resourceKey, __FILE__);
+
         ExampleUtils::setResourceKeyInConfig($config, $resourceKey);
         
         (new GettingStartedConsole())->run($config, $logger, [ExampleUtils::class, 'output']);

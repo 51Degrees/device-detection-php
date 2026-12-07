@@ -40,6 +40,19 @@ use fiftyone\pipeline\core\PipelineBuilder;
 
 class GettingStartedConsole
 {
+    // The properties the example shows for each device. When the key in use
+    // does not return one, the example says that property needs a paid key.
+    private const SHOWN_PROPERTIES = [
+        'IsMobile',
+        'PlatformName',
+        'PlatformVersion',
+        'BrowserName',
+        'BrowserVersion',
+        'HardwareVendor',
+        'HardwareName',
+        'DeviceType',
+    ];
+
     // This collection contains the various input values that will
     // be passed to the device detection algorithm.
     private $evidenceValues = [
@@ -74,6 +87,17 @@ class GettingStartedConsole
         // carry out some sample detections
         foreach ($this->evidenceValues as &$values) {
             $this->analyseEvidence($values, $pipeline, $output);
+        }
+
+        // A free resource key, or a paid one set up without them, does not
+        // return the properties that need a paid key, so the example says
+        // once what to do about it.
+        $missing = ExampleUtils::getMissingProperties(
+            $pipeline,
+            self::SHOWN_PROPERTIES
+        );
+        if ($missing !== []) {
+            $output(ExampleUtils::getPaidPropertiesMessage($missing, __FILE__));
         }
     }
 
@@ -133,11 +157,26 @@ class GettingStartedConsole
         // device properties. See the property dictionary at
         // https://51degrees.com/developers/property-dictionary?utm_source=code&utm_medium=example&utm_campaign=51degrees-php&utm_content=examples-cloud-classes-gettingstartedconsole.php&utm_term=analyseevidence
         // for details of all available properties.
-        $this->outputValue('Mobile Device', $device->ismobile, $message);
-        $this->outputValue('Platform Name', $device->platformname, $message);
-        $this->outputValue('Platform Version', $device->platformversion, $message);
-        $this->outputValue('Browser Name', $device->browsername, $message);
-        $this->outputValue('Browser Version', $device->browserversion, $message);
+        // Each property is read only when the key in use returns it. When the
+        // key does not, the example shows that the property needs a paid key,
+        // so there is no list of free or paid properties to keep in step with
+        // the products.
+        $message[] = "\tMobile Device: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'ismobile');
+        $message[] = "\tPlatform Name: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'platformname');
+        $message[] = "\tPlatform Version: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'platformversion');
+        $message[] = "\tBrowser Name: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'browsername');
+        $message[] = "\tBrowser Version: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'browserversion');
+        $message[] = "\tHardware Vendor: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'hardwarevendor');
+        $message[] = "\tHardware Name: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'hardwarename');
+        $message[] = "\tDevice Type: " .
+            ExampleUtils::getPaidValue($pipeline, $device, 'devicetype');
         $output(implode("\n", $message));
     }
 }
