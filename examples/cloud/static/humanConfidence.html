@@ -37,8 +37,8 @@
       body: "humanconfidence=" + encodeURIComponent(value || "")
     }).finally(function () { location.replace(__RELOAD__); });
   }
-  // If the script hasn't completed after 3 seconds, carry on without it.
-  setTimeout(function () { send(""); }, 3000);
+  // If the script hasn't completed after 10 seconds, carry on without it.
+  setTimeout(function () { send(""); }, 10000);
   if (typeof fod !== "undefined") {
     fod.complete(function (data) {
       send(data && data.derived && data.derived.humanconfidence);
