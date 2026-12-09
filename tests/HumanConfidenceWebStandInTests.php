@@ -186,7 +186,8 @@ class HumanConfidenceWebStandInTests extends TestCase
         $page = $this->request('GET', '/')['body'];
 
         $this->assertStringContainsString(self::PROTECTED_PAGE, $page);
-        $this->assertFalse(is_file(self::cloudLog()), (string) @file_get_contents(self::cloudLog()));
+        $calls = is_file(self::cloudLog()) ? (string) file_get_contents(self::cloudLog()) : '';
+        $this->assertFalse(is_file(self::cloudLog()), $calls);
     }
 
     /**

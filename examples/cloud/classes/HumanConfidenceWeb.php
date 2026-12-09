@@ -330,10 +330,23 @@ class HumanConfidenceWeb
             // Read an error answer instead of failing.
             'ignore_errors' => true
         ]]);
-        $body = @file_get_contents($this->api . 'hc/redeem', false, $context);
+        // Keep the warning a failed call raises, to log it below.
+        $warning = null;
+        set_error_handler(
+            static function (int $level, string $text) use (&$warning): bool {
+                $warning = $text;
+                return true;
+            },
+            E_WARNING
+        );
+        try {
+            $body = file_get_contents($this->api . 'hc/redeem', false, $context);
+        } finally {
+            restore_error_handler();
+        }
         if ($body === false) {
             error_log('The cloud could not be reached: ' .
-                $this->withoutLicenseKey(error_get_last()['message'] ?? 'no answer'));
+                $this->withoutLicenseKey($warning ?? 'no answer'));
 
             return null;
         }
