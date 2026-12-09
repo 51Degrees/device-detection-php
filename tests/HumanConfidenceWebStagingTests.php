@@ -27,7 +27,6 @@ use fiftyone\pipeline\cloudrequestengine\SealedHumanConfidence;
 use fiftyone\pipeline\devicedetection\tests\classes\Constants;
 use fiftyone\pipeline\devicedetection\tests\classes\HumanConfidenceWebTestCase;
 use fiftyone\pipeline\devicedetection\tests\classes\ResourceKeys;
-use fiftyone\pipeline\engines\MissingPropertyMessages;
 
 /**
  * The Human Confidence tests of what the staging cloud service serves and
@@ -48,10 +47,6 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
     // A value the cloud service did not seal, for the redeem.
     private const NOT_SEALED = 'not-a-sealed-value';
 
-    /** The specification's message: No License Key. */
-    private const NO_LICENSE_KEY =
-        'No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.';
-
     protected static function resourceKeyVariable(): string
     {
         return Constants::STAGING_RESOURCE_ENV_VAR;
@@ -68,8 +63,8 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
         return null;
     }
 
-    // None, so the example's Cloud Request Engine can't redeem, and reads Medium the
-    // same way wherever the tests run.
+    // None, so the example can't redeem, and counts every visit as Medium
+    // the same way wherever the tests run.
     protected static function licenseKey(): ?string
     {
         return null;
@@ -96,30 +91,19 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
     }
 
     /**
-     * The first step through the example. The example asks the cloud
-     * service with the resource key alone and the headers of the request it
-     * was sent, which comes through the browser route, so the answer holds
-     * HumanConfidence as a sealed result. The request carries no sealed
-     * result, so the Pipeline gives HumanConfidence no value, with the
-     * Missing Properties reason, and the example shows no level.
+     * The first visit through the example gets the holding page, which
+     * names no level.
      */
-    public function testExamplePassiveGivesNoLevelForASealedAnswer()
+    public function testExampleHoldingPageNamesNoLevel()
     {
         self::assertIncludesTheProperty(self::$properties);
 
-        $answer = self::get('/passive', Constants::UA_HEADER . Constants::CHROME_UA . "\r\n");
+        $answer = self::get('/', Constants::UA_HEADER . Constants::CHROME_UA . "\r\n");
 
         $this->assertSame(200, $answer['status'], self::printed($answer));
         $this->assertNoFault($answer);
-        $json = json_decode($answer['body'], true);
-        $this->assertIsArray($json, self::printed($answer));
-        $this->assertArrayNotHasKey('error', $json, self::printed($answer));
-        $this->assertNull($json['humanConfidence'] ?? null, self::printed($answer));
-        $this->assertStringStartsWith(
-            sprintf(MissingPropertyMessages::PREFIX, self::PROPERTY, 'derived'),
-            (string) ($json['humanConfidenceReason'] ?? ''),
-            self::printed($answer)
-        );
+        $this->assertStringContainsString('.js?transaction=', $answer['body']);
+        $this->assertDoesNotMatchRegularExpression('/\b(High|Medium|Low)\b/', $answer['body']);
     }
 
     /**
@@ -173,33 +157,27 @@ class HumanConfidenceWebStagingTests extends HumanConfidenceWebTestCase
     }
 
     /**
-     * The third step through the example, with no license key and a value
-     * the cloud service did not seal. The Cloud Request Engine can't redeem without a
-     * License Key, so the example reads HumanConfidence Medium and
-     * HumanConfidenceSource with no value and the message that says why,
-     * with no error.
+     * The example with no license key and a value the cloud service did
+     * not seal. The cloud service does not redeem it, so the example counts
+     * the visit as Medium and the next visit gets the challenge, with no
+     * error.
      */
-    public function testExampleReadsMediumForASealedResultItCannotRedeem()
+    public function testExampleGivesTheChallengeForAValueItCannotRedeem()
     {
         self::assertIncludesTheProperty(self::$properties);
+        $first = self::get('/');
+        $this->assertArrayHasKey('set-cookie', $first['headers'], self::printed($first));
+        $session = 'Cookie: ' . explode(';', $first['headers']['set-cookie'], 2)[0] . "\r\n";
 
-        $answer = self::request('/humanconfidence', [
+        $check = self::request('/human-check', [
             'method' => 'POST',
-            'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
+            'header' => $session . "Content-Type: application/x-www-form-urlencoded\r\n",
             'content' => http_build_query(['humanconfidence' => self::NOT_SEALED])
         ]);
+        $this->assertSame(204, $check['status'], self::printed($check));
 
-        $this->assertNoFault($answer);
-        $this->assertSame(200, $answer['status'], self::printed($answer));
-        $json = json_decode($answer['body'], true);
-        $this->assertIsArray($json, self::printed($answer));
-        $this->assertArrayNotHasKey('error', $json, self::printed($answer));
-        $this->assertNull($json['source'] ?? null, self::printed($answer));
-        $this->assertSame(
-            self::NO_LICENSE_KEY,
-            $json['sourceReason'] ?? null,
-            self::printed($answer)
-        );
-        $this->assertSame('Medium', $json['humanConfidence'] ?? null, self::printed($answer));
+        $page = self::get('/', $session);
+        $this->assertNoFault($page);
+        $this->assertStringContainsString('Your CAPTCHA, sign-in, or notice goes here.', $page['body']);
     }
 }

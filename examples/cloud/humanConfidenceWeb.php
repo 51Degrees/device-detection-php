@@ -22,43 +22,41 @@
  * ********************************************************************* */
 
 /**
- * Human Confidence demo server. PHP's built-in web server. Run, from the
- * examples folder:
+ * Human Confidence gate. PHP's built-in web server. Run, from the examples
+ * folder:
  *   php -S localhost:5151 cloud/humanConfidenceWeb.php
  * then open http://localhost:5151/
  *
  * Human Confidence says how likely it is that a person is looking at the
- * page. It comes in two ways, and this demo shows both.
+ * page. This server decides what each visit gets from it.
  *
- * 1. Passive. This server processes the visitor's request with a Pipeline
- *    and reads HumanConfidence and HumanConfidenceSource. The source is
- *    Passive and HumanConfidence is a plain level. The server reads it
- *    rather than taking it from the page, because a level a browser sends
- *    can be forged.
- * 2. Active. The page loads the 51Degrees client script from the address
- *    the package gave this page, which carries the page's transaction,
- *    and holds the page id the package gave it. The script runs the
- *    browser tests and sends the answers to the cloud. When it completes,
- *    HumanConfidence holds a sealed result the browser can't read or
- *    change, whether it is Passive or Active, because a browser can't be
- *    trusted.
- * 3. Read on the server. The page sends the sealed result to this server
- *    as the parameter humanconfidence, with its page id as
- *    humanconfidencepage, every time, without reading HumanConfidenceSource
- *    first. The Cloud Request Engine redeems the sealed result, and this server reads
- *    the same two Properties as in step 1. HumanConfidence is the redeemed
- *    level and HumanConfidenceSource the Passive or Active the sealed
- *    result carries. Where the sealed result couldn't be redeemed, such as
- *    when it was already redeemed, or more than ten seconds have passed,
- *    HumanConfidence is Medium and HumanConfidenceSource has no value, with
- *    a message that says why. The example never
- *    redeems a sealed result itself. This server is the only party holding
- *    the License Key, which the browser never sees.
+ * 1. The first time a session asks for the page, the server sends a
+ *    holding page with Cache-Control: no-store. It makes a random
+ *    transaction value for the session and keeps it in the session. The
+ *    holding page loads the 51Degrees script with the Resource Key and
+ *    that value, which gives the page Human Confidence as a sealed value
+ *    the page can't read.
+ * 2. The page posts the sealed value to /human-check on this server, and
+ *    loads the page again. A browser that refuses cookies gets a notice
+ *    rather than the holding page again.
+ * 3. The server takes the transaction value out of the session and posts
+ *    it with the sealed value to the cloud's hc/redeem, with the License
+ *    Key in the X-51D-License-Key header. Unless the answer is JSON with
+ *    status success, the visitor counts as Medium. The server keeps the
+ *    answer in the session for 30 minutes, for the IP address it was
+ *    given for, and writes it to the server log. The page never gets it.
+ * 4. The server acts on the answer. High gets the page, Medium a
+ *    challenge, and Low a page about licensing your data. Change these to
+ *    suit your site. When the cloud can't be reached in time, the server
+ *    lets that one page through and checks again on the next request.
+ *
+ * This server is the only party holding the License Key, which the
+ * browser never sees.
  *
  * Environment variables:
  *   _51DEGREES_RESOURCE_KEY    the Resource Key, required
- *   _51DEGREES_LICENSE_KEY     a License Key of the same account, which the
- *                              Cloud Request Engine needs to redeem
+ *   _51DEGREES_LICENSE_KEY     a License Key valid for Human Confidence,
+ *                              which the server needs to redeem
  *   _51DEGREES_CLOUD_ENDPOINT  the API base including the /api/v4/
  *                              segment, defaults to
  *                              https://cloud.51degrees.com/api/v4/

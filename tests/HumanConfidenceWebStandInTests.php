@@ -34,14 +34,12 @@ use PHPUnit\Framework\TestCase;
  * Serves the Human Confidence web example with PHP's built-in server,
  * pointed at a stand-in for the cloud service in
  * humanConfidenceStandInCloud.php, and asks it for what its page asks for.
- * The stand-in answers three resource keys with the members the cloud
- * service gives such keys, and redeems a sealed result made for the
- * transaction of the call, so the example is checked with no key and no
- * network.
+ * The stand-in redeems a sealed value made for the transaction of the call,
+ * so the example is checked with no key and no network.
  *
- * The example reads HumanConfidence and HumanConfidenceSource and nothing
- * more. The sealed result reaches the cloud service only through the
- * Pipeline's JSON call, and the example never redeems one itself.
+ * The page gets only the sealed value and never the answer. The server
+ * redeems the sealed value at hc/redeem with the License Key in a header
+ * and the session's transaction, and decides what the visit gets.
  */
 class HumanConfidenceWebStandInTests extends TestCase
 {
@@ -58,26 +56,20 @@ class HumanConfidenceWebStandInTests extends TestCase
     // The License Key the stand-in redeems with.
     private const LICENSE = 'standin-license';
 
-    // The stand-in's null reason for a sealed result it does not redeem.
-    private const UNREADABLE =
-        'No value: the sealed result was unreadable. Send it exactly as the page received it, with its transaction.';
-
-    // The specification's message: No License Key.
-    private const NO_LICENSE_KEY =
-        'No value: the Cloud Request Engine has no License Key. Give it a License Key valid for Human Confidence.';
-
-    // The specification's message: No transaction kept for the page.
-    private const NO_TRANSACTION =
-        'No value: no transaction is kept for this page. Send the sealed result once, with its page id, to the server that served the page.';
-
     // A License Key the stand-in refuses, naming it in its error.
     private const REFUSED_LICENSE = 'refused-license-WXYZ';
 
-    // The example's source, which must not redeem.
-    private const EXAMPLE_SOURCES = [
-        __DIR__ . '/../examples/cloud/classes/HumanConfidenceWeb.php',
-        __DIR__ . '/../examples/cloud/humanConfidenceWeb.php',
-        __DIR__ . '/../examples/cloud/static/humanConfidence.html'
+    // What the server shows for each answer.
+    private const PROTECTED_PAGE = 'This is the protected page.';
+    private const CHALLENGE = 'Your CAPTCHA, sign-in, or notice goes here.';
+    private const AUTOMATED = 'This page is for people.';
+    private const LET_THROUGH = 'The cloud could not be reached';
+
+    // Values a visitor could send to pose as another connection.
+    private const FORGED = [
+        'ja4' => 't13d1516h2_8daaf6152771_02713d6af862',
+        'h2' => '1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p',
+        'client-ip' => '203.0.113.7'
     ];
 
     /** @var null|resource The stand-in for the cloud service */
@@ -91,6 +83,9 @@ class HumanConfidenceWebStandInTests extends TestCase
 
     /** @var string The address the example listens on */
     private $exampleAddress = '';
+
+    /** @var string The session cookie the example gave */
+    private $cookie = '';
 
     public static function setUpBeforeClass(): void
     {
@@ -116,301 +111,250 @@ class HumanConfidenceWebStandInTests extends TestCase
     {
         self::stop($this->example);
         $this->example = null;
+        $this->cookie = '';
     }
 
     /**
-     * A key whose products offer HumanConfidenceSource gets the source
-     * Passive, as no browser tests have run, and the level the cloud
-     * service gave.
+     * The first visit of a session gets the holding page, which no cache
+     * may keep. It loads the client script with the resource key and a
+     * transaction, and names no level.
      */
-    public function testPassiveGivesTheSourceTheCloudServiceGave()
+    public function testTheFirstVisitGetsTheHoldingPage()
     {
-        $this->assertSame(
-            [
-                'source' => 'Passive',
-                'sourceReason' => null,
-                'humanConfidence' => 'Medium',
-                'humanConfidenceReason' => null
-            ],
-            $this->passive('source-key')
+        $this->startExample('source-key', self::LICENSE);
+
+        $answer = $this->request('GET', '/');
+
+        $this->assertSame(200, $answer['status']);
+        $this->assertSame('no-store', $answer['headers']['cache-control'] ?? null);
+        $this->assertDoesNotMatchRegularExpression('/__[A-Z_]+__/', $answer['body']);
+        $this->assertStringContainsString(
+            'http://' . self::$cloudAddress . '/api/v4/source-key.js?transaction=',
+            $answer['body']
         );
+        $this->assertStringContainsString(HumanConfidenceWeb::HUMAN_CHECK_PATH, $answer['body']);
+        $this->assertDoesNotMatchRegularExpression('/\b(High|Medium|Low)\b/', $answer['body']);
     }
 
     /**
-     * A Basic key is answered with neither property, as the Basic product
-     * offers neither. The example makes up neither, and shows the message
-     * that says why each has no value.
+     * A session keeps its transaction until it is used, and another session
+     * gets another one.
      */
-    public function testPassiveForABasicKeyGivesNoSourceAndTheReason()
-    {
-        $this->assertSame(
-            [
-                'source' => null,
-                'sourceReason' => 'HumanConfidenceSource is not in the Basic product.',
-                'humanConfidence' => null,
-                'humanConfidenceReason' => 'HumanConfidence is not in the Basic product.'
-            ],
-            $this->passive('basic-key')
-        );
-    }
-
-    /**
-     * A key whose own property list holds HumanConfidence alone, as keys
-     * made before the source existed do, gets the source only when the
-     * request names it. The example's Pipeline names both properties, so
-     * it gives the source Passive.
-     */
-    public function testPassiveNamesTheSourceSoAKeyWithOnlyTheLevelGetsIt()
-    {
-        $answer = $this->passive('level-only-key');
-
-        $this->assertSame('Passive', $answer['source'] ?? null);
-        $this->assertSame('Medium', $answer['humanConfidence'] ?? null);
-    }
-
-    /**
-     * The page loads the client script from an address the package gave
-     * it, which carries a transaction of the page's own, and holds the
-     * page id it sends back. Two loads get two transactions and two page
-     * ids.
-     */
-    public function testEachPageHasAScriptAddressWithItsOwnTransaction()
+    public function testEachSessionHasItsOwnTransaction()
     {
         $this->startExample('source-key', self::LICENSE);
 
-        $first = $this->page();
-        $second = $this->page();
+        $first = $this->transaction();
+        $again = $this->transaction();
+        $this->cookie = '';
+        $other = $this->transaction();
 
-        $prefix = 'http://' . self::$cloudAddress . '/api/v4/source-key.js?transaction=';
-        $this->assertStringStartsWith($prefix, $first['script']);
-        $this->assertStringStartsWith($prefix, $second['script']);
-        $this->assertNotSame($first['transaction'], $second['transaction']);
-        $this->assertNotSame($first['page'], $second['page']);
-        $this->assertStringNotContainsString($first['transaction'], $first['page']);
+        $this->assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $first);
+        $this->assertSame($first, $again);
+        $this->assertNotSame($first, $other);
     }
 
     /**
-     * The page sends its page id back with the sealed result, as the
-     * parameter humanconfidencepage, and sends no transaction.
+     * The server redeems the sealed value at hc/redeem with the License
+     * Key in its header and the session's transaction, sends nothing else,
+     * and gives the page no answer. The next visit gets the protected page.
      */
-    public function testThePageSendsItsPageIdBackWithTheSealedResult()
+    public function testHighGetsTheProtectedPage()
     {
         $this->startExample('source-key', self::LICENSE);
-
-        $body = $this->request('GET', '/');
-
-        $this->assertStringContainsString('body.set("humanconfidence", sealed);', $body);
-        $this->assertStringContainsString('body.set("humanconfidencepage", PAGE);', $body);
-        $this->assertSame(2, substr_count($body, 'body.set('), $body);
-    }
-
-    /**
-     * The page sends the sealed result to its server every time the client
-     * script completes, Passive or Active alike, and never reads
-     * HumanConfidenceSource to decide.
-     */
-    public function testThePageAlwaysSendsTheSealedResultAndNeverReadsTheSource()
-    {
-        $this->startExample('source-key', self::LICENSE);
-
-        $body = $this->request('GET', '/');
-        $script = substr($body, (int) strpos($body, '<script>'));
-
-        $this->assertStringContainsString('window.fod.complete(', $script);
-        $this->assertStringNotContainsStringIgnoringCase('humanconfidencesource', $script);
-        $this->assertStringNotContainsString('"Active"', $script);
-        $this->assertStringNotContainsString('"Passive"', $script);
-        $complete = substr($script, (int) strpos($script, 'window.fod.complete('));
-        $this->assertStringNotContainsString('return;', $complete);
-        $this->assertStringContainsString('readOnServer(value)', $complete);
-    }
-
-    /**
-     * A sealed result the page sends with its page id is redeemed by the
-     * Cloud Request Engine with the page's transaction, so the example reads the
-     * Value with the source Active the sealed result carries. Sent again,
-     * it reads Medium with no source and the Cloud Request Engine doesn't send it, as
-     * the page's transaction was taken.
-     */
-    public function testTheSealedResultIsRedeemedByTheCloudRequestEngineOnce()
-    {
-        $this->startExample('source-key', self::LICENSE);
-        $page = $this->page();
-        $sealed = 'sealed-' . $page['transaction'];
-
-        $this->assertSame(
-            [
-                'source' => 'Active',
-                'sourceReason' => null,
-                'humanConfidence' => 'High',
-                'humanConfidenceReason' => null
-            ],
-            $this->sendSealedResult($sealed, $page['page'])
-        );
-
+        $transaction = $this->transaction();
         self::clearCloudLog();
-        $again = $this->sendSealedResult($sealed, $page['page']);
-        $this->assertSame(
-            [
-                'source' => null,
-                'sourceReason' => self::NO_TRANSACTION,
-                'humanConfidence' => 'Medium',
-                'humanConfidenceReason' => null
-            ],
-            $again
-        );
-        $this->assertSame(0, self::callsHoldingTheSealedResult());
+
+        $answer = $this->humanCheck('sealed-high-' . $transaction);
+
+        $this->assertSame(204, $answer['status']);
+        $this->assertSame('', $answer['body']);
+        $this->assertSame(['/api/v4/hc/redeem sealedResult,transaction X-51D-License-Key'], self::redeemCalls());
+        $this->assertStringContainsString(self::PROTECTED_PAGE, $this->request('GET', '/')['body']);
     }
 
     /**
-     * A sealed result that carries Passive redeems as Passive, with the
-     * Value, as the cloud service gives them.
+     * A session that holds an answer gets its page with no call to the
+     * cloud.
      */
-    public function testASealedResultThatCarriesPassiveIsRedeemedAsPassive()
+    public function testACheckedSessionMakesNoCallToTheCloud()
     {
         $this->startExample('source-key', self::LICENSE);
-        $page = $this->page();
+        $this->humanCheck('sealed-high-' . $this->transaction());
+        self::clearCloudLog();
 
-        $this->assertSame(
-            [
-                'source' => 'Passive',
-                'sourceReason' => null,
-                'humanConfidence' => 'High',
-                'humanConfidenceReason' => null
-            ],
-            $this->sendSealedResult('sealed-passive-' . $page['transaction'], $page['page'])
-        );
+        $page = $this->request('GET', '/')['body'];
+
+        $this->assertStringContainsString(self::PROTECTED_PAGE, $page);
+        $this->assertFalse(is_file(self::cloudLog()), (string) @file_get_contents(self::cloudLog()));
     }
 
     /**
-     * Two pages open in one session each redeem their own sealed result,
-     * whichever redeems first.
+     * A browser that comes back from the holding page without the session
+     * cookie refuses cookies, so it gets a notice and not another holding
+     * page.
      */
-    public function testTwoPagesInOneSessionEachRedeemTheirOwnSealedResult()
+    public function testABrowserThatRefusesCookiesGetsANotice()
     {
         $this->startExample('source-key', self::LICENSE);
-        $session = ['session-id' => 'one-session-for-both-tabs'];
-        $older = $this->page($session);
-        $newer = $this->page($session);
 
-        foreach (['newer' => $newer, 'older' => $older] as $name => $page) {
-            $answer = $this->sendSealedResult('sealed-' . $page['transaction'], $page['page'], $session);
-            $this->assertSame('Active', $answer['source'] ?? null, $name);
-            $this->assertSame('High', $answer['humanConfidence'] ?? null, $name);
+        $page = $this->request('GET', '/?' . HumanConfidenceWeb::RELOADED_PARAMETER . '=1')['body'];
+
+        $this->assertStringContainsString('This page needs cookies', $page);
+        $this->assertStringNotContainsString('.js?transaction=', $page);
+    }
+
+    /**
+     * Low gets the page about licensing the data.
+     */
+    public function testLowGetsThePageAboutLicensing()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        $this->humanCheck('sealed-low-' . $this->transaction());
+
+        $page = $this->request('GET', '/')['body'];
+
+        $this->assertStringContainsString(self::AUTOMATED, $page);
+        $this->assertStringNotContainsString(self::PROTECTED_PAGE, $page);
+    }
+
+    /**
+     * A level the visitor posts in place of the sealed value does not
+     * redeem, so it counts as Medium and gets the challenge.
+     */
+    public function testAPostedLevelGetsTheChallenge()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        $this->transaction();
+
+        $this->humanCheck('High');
+
+        $page = $this->request('GET', '/')['body'];
+        $this->assertStringContainsString(self::CHALLENGE, $page);
+        $this->assertStringNotContainsString(self::PROTECTED_PAGE, $page);
+    }
+
+    /**
+     * The ja4, h2, and IP address the visitor sends never reach the cloud.
+     */
+    public function testValuesTheVisitorSendsNeverReachTheCloud()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        $transaction = $this->transaction();
+        self::clearCloudLog();
+
+        $this->humanCheck('sealed-high-' . $transaction, self::FORGED, self::FORGED);
+
+        $this->assertSame(['/api/v4/hc/redeem sealedResult,transaction X-51D-License-Key'], self::redeemCalls());
+    }
+
+    /**
+     * The server takes the transaction out of the session when it redeems.
+     * A later post in the session has no transaction, so nothing is sent
+     * and the session counts as Medium.
+     */
+    public function testTheTransactionIsTakenOutOfTheSession()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        $transaction = $this->transaction();
+        $this->humanCheck('sealed-low-' . $transaction);
+        self::clearCloudLog();
+
+        $this->humanCheck('sealed-high-' . $transaction);
+
+        $this->assertSame([], self::redeemCalls());
+        $this->assertStringContainsString(self::CHALLENGE, $this->request('GET', '/')['body']);
+    }
+
+    /**
+     * A post from a session that never got the holding page has no
+     * transaction, so nothing is sent and it counts as Medium.
+     */
+    public function testWithoutATransactionNothingIsSent()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        self::clearCloudLog();
+
+        $this->humanCheck('sealed-high-');
+
+        $this->assertSame([], self::redeemCalls());
+        $this->assertStringContainsString(self::CHALLENGE, $this->request('GET', '/')['body']);
+    }
+
+    /**
+     * An empty or oversized value is never sent, and counts as Medium.
+     */
+    public function testAnEmptyOrOversizedValueIsNeverSent()
+    {
+        $this->startExample('source-key', self::LICENSE);
+        foreach (['', str_repeat('a', HumanConfidenceWeb::MAX_SEALED + 1)] as $sealed) {
+            $this->cookie = '';
+            $this->transaction();
+            self::clearCloudLog();
+
+            $this->humanCheck($sealed);
+
+            $this->assertSame([], self::redeemCalls());
+            $this->assertStringContainsString(self::CHALLENGE, $this->request('GET', '/')['body']);
         }
     }
 
     /**
-     * Without a License Key the Cloud Request Engine can't redeem, so the example
-     * reads Medium with no source and the message that says why.
+     * Without a License Key the cloud does not redeem, so the visitor
+     * counts as Medium.
      */
-    public function testWithoutALicenseKeyTheSealedResultReadsMedium()
+    public function testWithoutALicenseKeyTheVisitorCountsAsMedium()
     {
         $this->startExample('source-key', null);
-        $page = $this->page();
 
-        $answer = $this->sendSealedResult('sealed-' . $page['transaction'], $page['page']);
+        $this->humanCheck('sealed-high-' . $this->transaction());
 
-        $this->assertNull($answer['source'] ?? null);
-        $this->assertSame(self::NO_LICENSE_KEY, $answer['sourceReason'] ?? null);
-        $this->assertSame('Medium', $answer['humanConfidence'] ?? null);
+        $this->assertStringContainsString(self::CHALLENGE, $this->request('GET', '/')['body']);
     }
 
     /**
-     * A sealed result sent with the page id of another page reads Medium,
-     * as the Pipeline sends that page's transaction, and the source has
-     * no value, with the cloud service's null reason unchanged.
+     * Where the cloud can't be reached, the server lets the next page
+     * through and checks again after that.
      */
-    public function testASealedResultWithAnotherPagesIdReadsMedium()
+    public function testWhereTheCloudCannotBeReachedOnePageGoesThrough()
     {
-        $this->startExample('source-key', self::LICENSE);
-        $page = $this->page();
-        $other = $this->page();
+        $this->startExample('source-key', self::LICENSE, 'http://' . self::freeAddress() . '/api/v4/');
+        $this->transaction();
 
-        $answer = $this->sendSealedResult('sealed-' . $page['transaction'], $other['page']);
+        $this->humanCheck('sealed-high-x');
 
-        $this->assertNull($answer['source'] ?? null);
-        $this->assertSame(self::UNREADABLE, $answer['sourceReason'] ?? null);
-        $this->assertSame('Medium', $answer['humanConfidence'] ?? null);
+        $this->assertStringContainsString(self::LET_THROUGH, $this->request('GET', '/')['body']);
+        $this->assertStringContainsString('.js?transaction=', $this->request('GET', '/')['body']);
     }
 
     /**
-     * Where the example's package keeps no transaction for the page, as
-     * for no page id, an unknown one, or one already taken, the Pipeline
-     * doesn't send the sealed result, and the example reads Medium with no
-     * source and the message that says why. Sent, each of these would
-     * redeem as High.
-     */
-    public function testWithoutAKeptTransactionForThePageTheSealedResultIsNotSent()
-    {
-        $this->startExample('source-key', self::LICENSE);
-        $taken = $this->page();
-        $this->sendSealedResult('sealed-' . $taken['transaction'], $taken['page']);
-        $unknown = $this->page();
-
-        $cases = [
-            'no page id' => ['sealed-', ''],
-            'an unknown page id' => ['sealed-' . $unknown['transaction'], 'unknown-page'],
-            'a page id already taken' => ['sealed-' . $taken['transaction'], $taken['page']]
-        ];
-        foreach ($cases as $name => [$sealed, $pageId]) {
-            self::clearCloudLog();
-            $answer = $this->sendSealedResult($sealed, $pageId);
-            $this->assertNull($answer['source'] ?? null, $name);
-            $this->assertSame(self::NO_TRANSACTION, $answer['sourceReason'] ?? null, $name);
-            $this->assertSame('Medium', $answer['humanConfidence'] ?? null, $name);
-            $this->assertSame(0, self::callsHoldingTheSealedResult(), $name);
-        }
-    }
-
-    /**
-     * The example never redeems a sealed result itself. It makes no
-     * request to a redeem endpoint, and the sealed result reaches the cloud
-     * service only in the Pipeline's JSON call. Its source names no redeem
-     * endpoint and no redeem parameter.
-     */
-    public function testTheExampleNeverRedeemsASealedResultItself()
-    {
-        $this->startExample('source-key', self::LICENSE);
-        $page = $this->page();
-        self::clearCloudLog();
-
-        $this->sendSealedResult('sealed-' . $page['transaction'], $page['page']);
-
-        $calls = array_filter(explode("\n", (string) file_get_contents(self::cloudLog())));
-        $this->assertNotEmpty($calls);
-        foreach ($calls as $call) {
-            $this->assertStringNotContainsStringIgnoringCase('redeem', $call);
-            [$path, $fields] = explode(' ', $call . ' ', 2);
-            if (stripos($fields, 'humanconfidence') !== false) {
-                $this->assertSame('/api/v4/source-key.json', $path, $call);
-            }
-        }
-
-        foreach (self::EXAMPLE_SOURCES as $file) {
-            $source = (string) file_get_contents($file);
-            foreach (['redeem(', 'hc/redeem', 'sealedResult', 'fopen(', 'curl_'] as $text) {
-                $this->assertStringNotContainsString($text, $source, $file);
-            }
-        }
-    }
-
-    /**
-     * Where the Pipeline can't be built, as for a License Key the cloud
-     * service refuses and names in its error, the page gets a fixed
-     * message and no part of the key.
+     * With a License Key the cloud service refuses and names in its error,
+     * no page gets any part of the key.
      */
     public function testThePageGetsNoPartOfARefusedLicenseKey()
     {
         $this->startExample('source-key', self::REFUSED_LICENSE);
-        $page = $this->page();
+        $bodies = [$this->request('GET', '/')['body']];
+        $bodies[] = $this->humanCheck('sealed-high-' . $this->transaction())['body'];
+        $bodies[] = $this->request('GET', '/')['body'];
 
-        foreach (['/passive' => null, '/humanconfidence' => ['humanconfidence' => 'sealed-x', 'humanconfidencepage' => $page['page']]] as $path => $fields) {
-            $body = $this->request($fields === null ? 'GET' : 'POST', $path, $fields);
-            $this->assertStringNotContainsString('WXYZ', $body, $path);
-            $this->assertStringNotContainsString('refused-license', $body, $path);
-            $this->assertSame(['error' => HumanConfidenceWeb::MESSAGE_NOT_BUILT], json_decode($body, true), $path);
+        foreach ($bodies as $body) {
+            $this->assertStringNotContainsString('WXYZ', $body);
+            $this->assertStringNotContainsString('refused-license', $body);
         }
+        $this->assertStringContainsString(self::CHALLENGE, $bodies[2]);
+    }
+
+    /**
+     * The example's source never puts a level in the page, so the page
+     * script reads no answer.
+     */
+    public function testThePageScriptReadsNoAnswer()
+    {
+        $page = (string) file_get_contents(__DIR__ . '/../examples/cloud/static/humanConfidence.html');
+
+        $this->assertDoesNotMatchRegularExpression('/\b(High|Medium|Low)\b/', $page);
+        $this->assertStringContainsString('location.replace(', $page);
     }
 
     /**
@@ -469,57 +413,32 @@ class HumanConfidenceWebStandInTests extends TestCase
     }
 
     /**
-     * The example's answer to the passive step, with the resource key given
-     * and no License Key.
-     *
-     * @return mixed
+     * The transaction in the address of the client script the holding page
+     * loads, for the session of the cookie kept.
      */
-    private function passive(string $key)
+    private function transaction(): string
     {
-        $this->startExample($key, null);
+        $body = $this->request('GET', '/')['body'];
+        $this->assertSame(1, preg_match('/\.js\?transaction=([^"&]+)"/', $body, $match), $body);
 
-        return json_decode($this->request('GET', '/passive'), true);
+        return rawurldecode($match[1]);
     }
 
     /**
-     * The example's answer to the page sending a sealed result and its
-     * page id, as its script does, with any other fields given. An empty
-     * page id is not sent.
+     * The example's answer to the holding page posting the sealed value,
+     * with any other form fields and query parameters given.
      *
-     * @param array<string, string> $more
-     * @return mixed
+     * @param array<string, string> $fields
+     * @param array<string, string> $query
+     * @return array{status: int, headers: array<string, string>, body: string}
      */
-    private function sendSealedResult(string $sealed, string $pageId, array $more = [])
+    private function humanCheck(string $sealed, array $fields = [], array $query = []): array
     {
-        $fields = ['humanconfidence' => $sealed];
-        if ($pageId !== '') {
-            $fields['humanconfidencepage'] = $pageId;
-        }
-
-        return json_decode($this->request('POST', '/humanconfidence', $fields + $more), true);
-    }
-
-    /**
-     * The address of the client script the example's page loads, the
-     * transaction it carries, and the page's page id.
-     *
-     * @param array<string, string> $query Parameters of the page's address
-     * @return array{script: string, transaction: string, page: string}
-     */
-    private function page(array $query = []): array
-    {
-        $body = $this->request('GET', '/' . ($query === [] ? '' : '?' . http_build_query($query)));
-        $this->assertDoesNotMatchRegularExpression('/__[A-Z_]+__/', $body);
-        $this->assertSame(1, preg_match('/var SCRIPT = ("[^"]*");/', $body, $script), $body);
-        $this->assertSame(1, preg_match('/var PAGE = ("[^"]*");/', $body, $page), $body);
-        $address = (string) json_decode($script[1]);
-        parse_str((string) parse_url($address, PHP_URL_QUERY), $parameters);
-
-        return [
-            'script' => $address,
-            'transaction' => (string) ($parameters['transaction'] ?? ''),
-            'page' => (string) json_decode($page[1])
-        ];
+        return $this->request(
+            'POST',
+            HumanConfidenceWeb::HUMAN_CHECK_PATH . ($query === [] ? '' : '?' . http_build_query($query)),
+            ['humanconfidence' => $sealed] + $fields
+        );
     }
 
     /**
@@ -533,44 +452,33 @@ class HumanConfidenceWebStandInTests extends TestCase
     }
 
     /**
-     * How many requests the stand-in answered since its record was emptied
-     * held a humanconfidence field. The Pipeline's JSON call must be among
-     * them, so a request that made no call can't pass for one that left
-     * the sealed result out.
+     * The requests to hc/redeem the stand-in answered since its record was
+     * emptied, each as its path, its field names, and the license header
+     * where it was sent.
+     *
+     * @return array<int, string>
      */
-    private static function callsHoldingTheSealedResult(): int
+    private static function redeemCalls(): array
     {
         $calls = array_filter(explode("\n", is_file(self::cloudLog())
             ? (string) file_get_contents(self::cloudLog())
             : ''));
-        self::assertNotEmpty(
-            array_filter($calls, static function ($call) {
-                return strpos($call, '/api/v4/source-key.json ') === 0;
-            }),
-            'The Pipeline made no JSON call.'
-        );
-        $holding = 0;
-        foreach ($calls as $call) {
-            [, $fields] = explode(' ', $call . ' ', 2);
-            $names = array_map('strtolower', explode(',', trim($fields)));
-            if (in_array('humanconfidence', $names, true)) {
-                ++$holding;
-            }
-        }
 
-        return $holding;
+        return array_values(array_filter($calls, static function ($call) {
+            return strpos($call, '/api/v4/hc/redeem ') === 0;
+        }));
     }
 
     /**
      * Serves the example with the resource key and License Key given and
-     * the stand-in as its cloud service.
+     * the stand-in as its cloud service, or the endpoint given.
      */
-    private function startExample(string $key, ?string $license): void
+    private function startExample(string $key, ?string $license, ?string $endpoint = null): void
     {
         $environment = getenv();
         $environment[ExampleUtils::RESOURCE_KEY_ENV_VAR] = $key;
         $environment[ExampleUtils::CLOUD_ENDPOINT_VARIABLE] =
-            'http://' . self::$cloudAddress . '/api/v4/';
+            $endpoint ?? 'http://' . self::$cloudAddress . '/api/v4/';
         unset($environment[HumanConfidenceWeb::LICENSE_KEY_VARIABLE]);
         if ($license !== null) {
             $environment[HumanConfidenceWeb::LICENSE_KEY_VARIABLE] = $license;
@@ -585,11 +493,13 @@ class HumanConfidenceWebStandInTests extends TestCase
     }
 
     /**
-     * The body of the example's answer to a request.
+     * The example's answer to a request, sent with the session cookie kept,
+     * which the answer may set.
      *
      * @param null|array<string, string> $fields Form fields to post
+     * @return array{status: int, headers: array<string, string>, body: string}
      */
-    private function request(string $method, string $path, ?array $fields = null): string
+    private function request(string $method, string $path, ?array $fields = null): array
     {
         $http = [
             'method' => $method,
@@ -597,18 +507,39 @@ class HumanConfidenceWebStandInTests extends TestCase
             'ignore_errors' => true,
             'timeout' => self::ANSWER_SECONDS
         ];
+        if ($this->cookie !== '') {
+            $http['header'] .= "Cookie: {$this->cookie}\r\n";
+        }
         if ($fields !== null) {
             $http['header'] .= "Content-Type: application/x-www-form-urlencoded\r\n";
             $http['content'] = http_build_query($fields);
         }
         $context = stream_context_create(['http' => $http]);
         $url = 'http://' . $this->exampleAddress . $path;
-        $body = PhpMessage::take(function () use (&$url, &$context) {
-            return file_get_contents($url, false, $context);
+        $lines = [];
+        $body = PhpMessage::take(function () use (&$url, &$context, &$lines) {
+            $body = file_get_contents($url, false, $context);
+            $lines = $http_response_header ?? [];
+
+            return $body;
         });
         self::assertNotFalse($body, "The example did not answer {$path}.");
 
-        return $body;
+        $status = 0;
+        $headers = [];
+        foreach ($lines as $line) {
+            if (preg_match('{^HTTP/\S+ (\d{3})}', $line, $match) === 1) {
+                $status = (int) $match[1];
+            } elseif (strpos($line, ':') !== false) {
+                [$name, $value] = explode(':', $line, 2);
+                $headers[strtolower(trim($name))] = trim($value);
+                if (strcasecmp(trim($name), 'Set-Cookie') === 0) {
+                    $this->cookie = trim(explode(';', $value, 2)[0]);
+                }
+            }
+        }
+
+        return ['status' => $status, 'headers' => $headers, 'body' => (string) $body];
     }
 
     /**

@@ -1,174 +1,49 @@
 <!DOCTYPE html>
-<!-- Human Confidence demo page.
+<!-- Human Confidence holding page.
      Served by humanConfidenceWeb.php in the folder above this file, which
-     puts in the address of the 51Degrees client script and the page id,
-     and holds the License Key server side. Styling is the 51Degrees example
-     design system, vendored beside this page. -->
+     puts in the address of the 51Degrees client script with the session's
+     transaction value, and holds the License Key server side. Styling is
+     the 51Degrees example design system, vendored beside this page. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Human Confidence demo</title>
+<title>Human Confidence example</title>
 <link rel="stylesheet" href="examples-main.min.css">
 </head>
 <body>
 <div class="c-eg-page">
-  <h2 class="c-eg-page__title">Human Confidence demo</h2>
-  <p class="c-eg-page__lead">This page shows how likely it is that a
-  person is looking at it. The server asks the cloud first. Then your
-  browser runs the 51Degrees browser tests and sends the sealed result to
-  the server, whose Cloud Request Engine redeems it. The server only reads the two
-  Properties. The License Key stays on the server.</p>
-
-  <table class="c-eg-table">
-    <thead class="c-eg-table__head">
-      <tr class="c-eg-table__row">
-        <th class="c-eg-table__cell">Step</th>
-        <th class="c-eg-table__cell">Source</th>
-        <th class="c-eg-table__cell">Human Confidence</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr class="c-eg-table__row">
-        <td class="c-eg-table__cell c-eg-table__cell--key">1. Passive, asked by the server</td>
-        <td class="c-eg-table__cell"><span id="passive-source"
-          class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
-        <td class="c-eg-table__cell"><span id="passive-level"
-          class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
-      </tr>
-      <tr class="c-eg-table__row c-eg-table__row--alt">
-        <td class="c-eg-table__cell c-eg-table__cell--key">2. After the browser tests, in the page</td>
-        <td class="c-eg-table__cell"><span id="active-source"
-          class="c-eg-status c-eg-status--none">running the tests&#8230;</span></td>
-        <td class="c-eg-table__cell"><span id="active-value"
-          class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
-      </tr>
-      <tr class="c-eg-table__row">
-        <td class="c-eg-table__cell c-eg-table__cell--key">3. Read on the server</td>
-        <td class="c-eg-table__cell"><span id="redeem-detail"
-          class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
-        <td class="c-eg-table__cell"><span id="redeem-level"
-          class="c-eg-status c-eg-status--none">waiting&#8230;</span></td>
-      </tr>
-    </tbody>
-  </table>
-
-  <p class="c-eg-page__lead">
-    <button type="button" id="again" class="b-btn b-btn--secondary"
-      style="display: none">Send the same sealed result again</button>
-    <span id="again-result"></span>
-  </p>
-
-  <p class="c-eg-page__lead" id="note"></p>
+  <h2 class="c-eg-page__title">Human Confidence example</h2>
+  <p class="c-eg-page__lead">One moment, please. Your browser runs the
+  51Degrees script, and this page sends what it gets to the server, which
+  decides what to show you.</p>
 
   __FIND_OUT_MORE__
 </div>
 
+<script src="__SCRIPT__"></script>
 <script>
 (function () {
   "use strict";
-  // The 51Degrees client script, which carries this page's transaction to
-  // the cloud, and the page id the server gave this page.
-  var SCRIPT = __SCRIPT__;
-  var PAGE = __PAGE__;
-
-  var PASS = "c-eg-status c-eg-status--pass";
-  var FAIL = "c-eg-status c-eg-status--fail";
-  var PART = "c-eg-status c-eg-status--part";
-  var NONE = "c-eg-status c-eg-status--none";
-
-  function show(id, text, cls) {
-    var element = document.getElementById(id);
-    element.textContent = text;
-    element.className = cls;
+  var sent = false;
+  // The page only holds a sealed value. Send it to the server once, then
+  // load the page again to get what the server decided.
+  function send(value) {
+    if (sent) return;
+    sent = true;
+    fetch(__HUMAN_CHECK__, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "humanconfidence=" + encodeURIComponent(value || "")
+    }).finally(function () { location.replace(__RELOAD__); });
   }
-
-  function levelClass(level) {
-    return level === "High" ? PASS : level === "Low" ? FAIL
-      : level === "Medium" ? PART : NONE;
-  }
-
-  var started = Date.now();
-  function seconds() {
-    return ((Date.now() - started) / 1000).toFixed(1) + " s";
-  }
-
-  // Shows what the server read: each Property's value, or the message
-  // that says why it has none.
-  function showRead(sourceId, levelId, answer) {
-    if (answer.error) {
-      show(sourceId, "failed", FAIL);
-      show(levelId, answer.error, NONE);
-      return;
-    }
-    show(sourceId, answer.source || answer.sourceReason || "", NONE);
-    show(levelId, answer.humanConfidence || answer.humanConfidenceReason
-      || "", levelClass(answer.humanConfidence));
-  }
-
-  function describe(answer) {
-    return answer.error || ((answer.source || answer.sourceReason) + ", "
-      + (answer.humanConfidence || answer.humanConfidenceReason));
-  }
-
-  // Step 1. The server reads the two Properties, with nothing from the
-  // browser tests yet.
-  fetch("passive").then(function (r) { return r.json(); })
-    .then(function (answer) {
-      showRead("passive-source", "passive-level", answer);
-    })
-    .catch(function (error) { show("passive-level", String(error), FAIL); });
-
-  // Step 3. The page sends the sealed result and its page id to the server,
-  // whose Cloud Request Engine redeems the sealed result. The server reads the two
-  // Properties as in step 1.
-  function readOnServer(sealed) {
-    var body = new URLSearchParams();
-    body.set("humanconfidence", sealed);
-    body.set("humanconfidencepage", PAGE);
-    return fetch("humanconfidence", { method: "POST", body: body })
-      .then(function (r) { return r.json(); });
-  }
-
-  // Step 2. The client script runs the browser tests, sends the answers,
-  // and calls back through its complete function with the final result.
-  var script = document.createElement("script");
-  script.async = true;
-  script.src = SCRIPT;
-  script.onerror = function () {
-    show("active-source", "the 51Degrees script didn't load", FAIL);
-  };
-  script.onload = function () {
-    if (!window.fod || typeof window.fod.complete !== "function") {
-      show("active-source", "no fod object on the page", FAIL);
-      return;
-    }
-    window.fod.complete(function (data) {
-      // Through the browser HumanConfidence is always a sealed result,
-      // Passive or Active alike, so the page always sends it to the
-      // server, which reads the source once it is redeemed.
-      var derived = (data && data.derived) || {};
-      var value = derived.humanconfidence || "";
-      show("active-source", "complete after " + seconds(), NONE);
-      show("active-value", "sealed result, " + String(value).length
-        + " characters, unreadable here", NONE);
-      readOnServer(value).then(function (answer) {
-        showRead("redeem-detail", "redeem-level", answer);
-        // A sealed result redeems once, so the second read gives Medium.
-        var again = document.getElementById("again");
-        again.style.display = "";
-        again.onclick = function () {
-          readOnServer(value).then(function (second) {
-            document.getElementById("again-result").textContent =
-              " Second read: " + describe(second);
-          });
-        };
-      }).catch(function (error) {
-        show("redeem-detail", String(error), FAIL);
-      });
+  // If the script hasn't completed after 3 seconds, carry on without it.
+  setTimeout(function () { send(""); }, 3000);
+  if (typeof fod !== "undefined") {
+    fod.complete(function (data) {
+      send(data && data.derived && data.derived.humanconfidence);
     });
-  };
-  document.head.appendChild(script);
+  }
 })();
 </script>
 </body>

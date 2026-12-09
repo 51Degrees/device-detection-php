@@ -78,12 +78,12 @@ class HumanConfidenceWebTests extends HumanConfidenceWebTestCase
     }
 
     /**
-     * The page has a row for each of the three steps, the address of the
-     * client script with the resource key, the cloud service and a
-     * transaction, the page's page id, and the links to find out more, and is
-     * never kept by a cache, as each load runs the browser tests.
+     * The first visit gets the holding page, which loads the client script
+     * with the resource key, the cloud service, and the session's
+     * transaction, names no level, ends with the links to find out more,
+     * and is never kept by a cache.
      */
-    public function testPageShowsTheThreeSteps()
+    public function testFirstVisitGetsTheHoldingPage()
     {
         self::assertIncludesTheProperty(self::$properties);
 
@@ -92,22 +92,45 @@ class HumanConfidenceWebTests extends HumanConfidenceWebTestCase
         $this->assertSame(200, $answer['status'], self::printed($answer));
         $this->assertNoFault($answer);
         $this->assertSame('no-store', $answer['headers']['cache-control'] ?? null);
-        foreach (['passive-source', 'passive-level', 'active-source', 'active-value',
-            'redeem-detail', 'redeem-level', 'again'] as $id) {
-            $this->assertStringContainsString('id="' . $id . '"', $answer['body']);
-        }
-        $this->assertStringContainsString(
-            'var SCRIPT = "' . self::$endpoint . rawurlencode(self::$key) . '.js?transaction=',
+        $this->assertMatchesRegularExpression(
+            '/' . preg_quote(htmlspecialchars(self::$endpoint . rawurlencode(self::$key)), '/') .
+            '\.js\?transaction=[0-9a-f]{64}"/',
             $answer['body']
         );
-        $this->assertMatchesRegularExpression('/var PAGE = "[^"]+";/', $answer['body']);
+        $this->assertDoesNotMatchRegularExpression('/\b(High|Medium|Low)\b/', $answer['body']);
         $this->assertDoesNotMatchRegularExpression('/__[A-Z_]+__/', $answer['body']);
         $this->assertEndsWithFindOutMore($answer);
     }
 
     /**
+     * A level posted in place of the sealed value does not redeem, so the
+     * server counts the visit as Medium and the next visit gets the
+     * challenge. The answer to the post holds nothing.
+     */
+    public function testAPostedLevelGetsTheChallenge()
+    {
+        self::assertIncludesTheProperty(self::$properties);
+        $first = self::get('/');
+        $this->assertArrayHasKey('set-cookie', $first['headers'], self::printed($first));
+        $session = 'Cookie: ' . explode(';', $first['headers']['set-cookie'], 2)[0] . "\r\n";
+
+        $check = self::request('/human-check', [
+            'method' => 'POST',
+            'header' => $session . "Content-Type: application/x-www-form-urlencoded\r\n",
+            'content' => http_build_query(['humanconfidence' => 'High'])
+        ]);
+        $this->assertSame(204, $check['status'], self::printed($check));
+        $this->assertSame('', $check['body']);
+
+        $page = self::get('/', $session);
+        $this->assertNoFault($page);
+        $this->assertStringContainsString('Your CAPTCHA, sign-in, or notice goes here.', $page['body']);
+        $this->assertEndsWithFindOutMore($page);
+    }
+
+    /**
      * With a resource key that does not include the property, the page
-     * gives a tagged link to contact us in place of the three steps.
+     * gives a tagged link to contact us in place of the holding page.
      */
     public function testPageGivesAContactLinkWithoutTheProperty()
     {
@@ -124,7 +147,7 @@ class HumanConfidenceWebTests extends HumanConfidenceWebTestCase
             'https://51degrees.com/contact-us?',
             html_entity_decode($answer['body'])
         );
-        $this->assertStringNotContainsString('id="passive-level"', $answer['body']);
+        $this->assertStringNotContainsString('.js?transaction=', $answer['body']);
         $this->assertEndsWithFindOutMore($answer);
     }
 
