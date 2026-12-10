@@ -142,17 +142,6 @@ class HumanConfidenceWeb
 
         $this->startSession();
 
-        if (!empty($_SESSION['pass'])) {
-            // The cloud could not answer the last check, so this one page
-            // goes through and the next request checks again.
-            unset($_SESSION['pass']);
-            $this->show($output, '<p class="c-eg-page__lead">The cloud could not be ' .
-                'reached, so the server let this page through and checks again ' .
-                'on the next request.</p>');
-
-            return;
-        }
-
         $answer = $this->checked();
         if ($answer === null) {
             $this->unchecked($output);
@@ -255,18 +244,12 @@ class HumanConfidenceWeb
             is_string($sealed) ? $sealed : '',
             is_string($transaction) ? $transaction : ''
         );
-        if ($answer === null) {
-            // The cloud could not answer. Let the visitor through for the
-            // next page, and check again after that.
-            $_SESSION['pass'] = true;
-        } else {
-            error_log("Human Confidence {$answer} for {$_SERVER['REMOTE_ADDR']}");
-            $_SESSION['human'] = [
-                'answer' => $answer,
-                'until' => time() + self::KEEP_SECONDS,
-                'ip' => $_SERVER['REMOTE_ADDR']
-            ];
-        }
+        error_log("Human Confidence {$answer} for {$_SERVER['REMOTE_ADDR']}");
+        $_SESSION['human'] = [
+            'answer' => $answer,
+            'until' => time() + self::KEEP_SECONDS,
+            'ip' => $_SERVER['REMOTE_ADDR']
+        ];
         http_response_code(204);
     }
 
@@ -300,12 +283,12 @@ class HumanConfidenceWeb
 
     /**
      * Redeems a sealed value with the cloud, for the session's transaction
-     * value. Returns High, Medium, or Low, or null if the cloud can't be
-     * reached or doesn't answer in time.
+     * value. Returns High, Medium, or Low. A cloud that can't be reached,
+     * or doesn't answer in time, gives Medium with no source.
      *
      * @param string $sealed
      * @param string $transaction
-     * @return null|string
+     * @return string
      */
     private function redeem($sealed, $transaction)
     {
@@ -348,7 +331,7 @@ class HumanConfidenceWeb
             error_log('The cloud could not be reached: ' .
                 $this->withoutLicenseKey($warning ?? 'no answer'));
 
-            return null;
+            return 'Medium';
         }
         // An error status, an answer that isn't JSON, or any status other
         // than success counts as Medium.

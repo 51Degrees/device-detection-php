@@ -63,7 +63,6 @@ class HumanConfidenceWebStandInTests extends TestCase
     private const PROTECTED_PAGE = 'This is the protected page.';
     private const CHALLENGE = 'Your CAPTCHA, sign-in, or notice goes here.';
     private const AUTOMATED = 'This page is for people.';
-    private const LET_THROUGH = 'The cloud could not be reached';
 
     // Values a visitor could send to pose as another connection.
     private const FORGED = [
@@ -314,18 +313,20 @@ class HumanConfidenceWebStandInTests extends TestCase
     }
 
     /**
-     * Where the cloud can't be reached, the server lets the next page
-     * through and checks again after that.
+     * Where the cloud can't be reached, the visitor counts as Medium with
+     * no source and gets the challenge, never the protected page.
      */
-    public function testWhereTheCloudCannotBeReachedOnePageGoesThrough()
+    public function testWhereTheCloudCannotBeReachedTheVisitorCountsAsMedium()
     {
         $this->startExample('source-key', self::LICENSE, 'http://' . self::freeAddress() . '/api/v4/');
         $this->transaction();
 
         $this->humanCheck('sealed-high-x');
 
-        $this->assertStringContainsString(self::LET_THROUGH, $this->request('GET', '/')['body']);
-        $this->assertStringContainsString('.js?transaction=', $this->request('GET', '/')['body']);
+        $page = $this->request('GET', '/')['body'];
+        $this->assertStringContainsString(self::CHALLENGE, $page);
+        $this->assertStringNotContainsString(self::PROTECTED_PAGE, $page);
+        $this->assertStringContainsString(self::CHALLENGE, $this->request('GET', '/')['body']);
     }
 
     /**

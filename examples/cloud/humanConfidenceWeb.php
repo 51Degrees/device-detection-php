@@ -47,8 +47,8 @@
  *    given for, and writes it to the server log. The page never gets it.
  * 4. The server acts on the answer. High gets the page, Medium a
  *    challenge, and Low a page about licensing your data. Change these to
- *    suit your site. When the cloud can't be reached in time, the server
- *    lets that one page through and checks again on the next request.
+ *    suit your site. When the cloud can't be reached in time, the answer
+ *    is Medium with no source, so the visitor gets the challenge.
  *
  * This server is the only party holding the License Key, which the
  * browser never sees.
